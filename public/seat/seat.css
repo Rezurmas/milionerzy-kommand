@@ -6,7 +6,7 @@ body.seat { overflow: hidden; -webkit-user-select: none; user-select: none; -web
 .gold { color: var(--c-gold); }
 
 .seat-fs {
-  position: fixed; right: 10px; bottom: 10px; z-index: 30;
+  position: fixed; left: 10px; bottom: 10px; z-index: 30;
   width: 44px; height: 44px; display: inline-flex; align-items: center; justify-content: center;
   color: var(--c-muted); background: rgba(5,8,36,.6); border: 1px solid var(--c-line-dim);
 }
@@ -29,6 +29,7 @@ body.seat { overflow: hidden; -webkit-user-select: none; user-select: none; -web
 .pair-box { --cut: 26px; width: min(600px, 88vw); height: 160px; }
 .pair-box .lz-in { justify-content: center; }
 .pair-code { font-size: 104px; font-weight: 700; letter-spacing: .16em; margin-right: -.16em; color: var(--c-gold); font-variant-numeric: tabular-nums; }
+.s-correct { margin: 0; padding: 8px 18px; font-size: 24px; font-weight: 700; background: var(--g-ok); border: 1px solid var(--c-ok-frame); }
 .s-win { font-size: 96px; line-height: 1; text-shadow: 0 2px 10px rgba(0,0,0,.6); }
 body.is-win .s-win { animation: pop-in var(--t-slow) var(--ease-out) both; }
 
@@ -63,7 +64,7 @@ body.is-win .s-win { animation: pop-in var(--t-slow) var(--ease-out) both; }
 .s-ans .lz-letter { font-size: 30px; }
 .s-ans .lz-text { font-size: 30px; line-height: 1.12; overflow-wrap: anywhere; }
 .s-ans--empty .lz-letter { color: var(--c-faint); }
-.s-ans.lz--proposal { box-shadow: 0 0 0 3px var(--c-locked-1), 0 0 22px rgba(255,181,71,.55); }
+.s-ans.lz--proposal { --frame-w: 5px; }
 .s-ans.lz--proposal .lz-letter { color: var(--c-locked-1); }
 body.is-revealing .s-ans:not(.lz--locked) { opacity: .45; }
 .s-status {
@@ -101,7 +102,7 @@ body.is-revealing .s-ans:not(.lz--locked) { opacity: .45; }
 .s-conf { height: 10px; background: rgba(255,255,255,.08); }
 .s-conf-fill { height: 100%; background: var(--g-locked); }
 .s-ladder { flex: 1 1 auto; min-height: 0; padding: 8px; gap: 3px; }
-.s-ladder .ladder-step { flex: 1 1 0; min-height: 0; max-height: 48px; font-size: 21px; }
+.s-ladder .ladder-step { flex: 1 1 0; min-height: 0; font-size: 21px; }
 
 /* ---------- Pionowo ---------- */
 @media (orientation: portrait) {

@@ -103,12 +103,14 @@
     $('end-amount').textContent = f ? money(f.amount) : '';
     let txt = '';
     if (f && f.reason === 'win') txt = 'Gratulacje! Doszedłeś do samego końca drogi.';
-    else if (f && f.reason === 'walkAway') txt = 'Zabierasz to, co już masz – mądra decyzja.';
+    else if (f && f.reason === 'walkAway') txt = 'Rezygnujesz z dalszej gry i zabierasz to, co już masz.';
     else if (f) txt = 'Tym razem odpowiedź była błędna, ale kwota gwarantowana zostaje Twoja.';
     const res = r && r.result;
     const q = r && r.question;
-    if (res && res.correct && q && f && f.reason !== 'win') txt += ' Poprawna odpowiedź: ' + res.correct + ': ' + (q.answers[res.correct] || '') + '.';
     $('end-text').textContent = txt;
+    const cor = res && res.correct && q && f && f.reason !== 'win' ? 'Poprawna odpowiedź: ' + res.correct + ': ' + (q.answers[res.correct] || '') : '';
+    $('end-correct').textContent = cor;
+    show($('end-correct'), !!cor);
     document.body.classList.toggle('is-win', win);
   }
 

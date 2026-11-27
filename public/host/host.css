@@ -42,6 +42,7 @@ kbd {
 button.h-dev:hover { border-color: var(--c-frame); color: #fff; }
 .h-dev--static { cursor: default; }
 .h-tools { display: flex; gap: 8px; }
+body.is-fatal .h-meta, body.is-fatal .h-status, body.is-fatal .h-tools { display: none; }
 
 /* ---------- Parowanie ---------- */
 .pair {
@@ -87,8 +88,9 @@ body.is-busy .scene .btn:disabled { cursor: progress; }
 .v-lobby { display: grid; grid-template-columns: minmax(0, 1fr) 400px; gap: 14px; align-items: start; }
 .lobby-main, .lobby-side { display: flex; flex-direction: column; gap: 14px; min-width: 0; }
 .join-row { display: flex; gap: 16px; align-items: center; }
-.join-qr { width: 170px; height: 170px; flex: 0 0 auto; background: #fff; padding: 6px; image-rendering: pixelated; }
-.join-pin { font-size: 52px; font-weight: 700; line-height: 1; color: var(--c-gold); letter-spacing: .12em; font-variant-numeric: tabular-nums; }
+.join-row > div { min-width: 0; }
+.join-qr { width: 150px; height: 150px; flex: 0 0 auto; background: #fff; padding: 6px; image-rendering: pixelated; }
+.join-pin { font-size: 44px; font-weight: 700; line-height: 1; color: var(--c-gold); letter-spacing: .12em; font-variant-numeric: tabular-nums; }
 .join-url { margin-top: 6px; font-size: 16px; color: var(--c-text-2); overflow-wrap: anywhere; }
 
 .people-head { display: flex; align-items: center; gap: 10px; margin-bottom: 8px; flex-wrap: wrap; }
@@ -147,6 +149,10 @@ body.is-busy .scene .btn:disabled { cursor: progress; }
 .is-ok .fr-ok { color: #7EE39B; }
 .is-bad .fr-ok { color: #FF8A8A; }
 
+body[data-phase="FFF_QUESTION"] .v-fff { grid-template-columns: minmax(0, 960px); justify-content: center; }
+body[data-phase="FFF_QUESTION"] .fff-text { font-size: 30px; }
+body[data-phase="FFF_QUESTION"] .fff-answers { font-size: 24px; }
+
 /* ---------- Przedstawienie gracza ---------- */
 .intro-card { max-width: 720px; margin: 6vh auto 0; text-align: center; padding: 28px; }
 .intro-name { margin: 8px 0; font-size: 52px; font-weight: 700; color: var(--c-gold); overflow-wrap: anywhere; }
@@ -174,6 +180,7 @@ body.is-busy .scene .btn:disabled { cursor: progress; }
 .lz--dim .lz-text { text-decoration: line-through; }
 .lz--proposal .q-tag { color: var(--c-locked-1); }
 .q-ans--unshown { opacity: .6; }
+.q-ans.lz--proposal { --frame-w: 3px; }
 
 .q-secret {
   display: flex; align-items: center; gap: 10px; min-height: 40px; padding: 6px 12px;
@@ -313,6 +320,7 @@ body[data-phase="WIN"] .over-card { border-color: var(--c-gold); box-shadow: 0 0
   .h-kv b { font-size: 18px; max-width: 150px; }
   .h-status { margin-left: 0; width: 100%; }
   .h-dev { min-height: 30px; padding: 2px 8px; font-size: 14px; }
+  .h-count-w { display: none; }
   .h-tools { margin-left: auto; }
   .scene { padding: 10px 10px 16px; }
   .card { padding: 12px; }

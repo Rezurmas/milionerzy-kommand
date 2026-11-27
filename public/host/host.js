@@ -61,6 +61,7 @@
   function showFatal(title, text) {
     fatal = true;
     S = null;
+    document.body.classList.add('is-fatal');
     $('msg-title').textContent = title;
     $('msg-text').textContent = text || '';
     for (const v of document.querySelectorAll('.view')) show(v, v.id === 'v-msg');
@@ -519,7 +520,7 @@
     $('dev-seat').querySelector('.dot').classList.toggle('is-on', !!d.seat);
     const players = st.players || [];
     const on = players.filter((p) => p.connected).length;
-    $('h-count').textContent = on + '/' + players.length + ' uczestników';
+    $('h-count').textContent = on + '/' + players.length;
     $('dev-players').querySelector('.dot').classList.toggle('is-on', on > 0);
     $('dev-players').title = 'Uczestnicy: ' + on + ' połączonych z ' + players.length;
   }
@@ -532,7 +533,7 @@
     if (st.phase === 'ENDED') { show(pair, false); show(people, false); show($('drawer'), false); return; }
     if (view === 'v-lobby') {
       if (pair.parentNode !== $('pair-slot-lobby')) $('pair-slot-lobby').appendChild(pair);
-      pair.classList.add('pair--big');
+      pair.classList.toggle('pair--big', missing);
       show(pair, true);
       show($('pair-close'), false);
       if (people.parentNode !== $('people-slot')) $('people-slot').appendChild(people);
@@ -643,7 +644,7 @@
     }
     const q = st.phase === 'FFF_QUESTION';
     const timer = $('fff-timer');
-    if (q && f.deadline) { timer.dataset.deadline = f.deadline; } else { delete timer.dataset.deadline; timer.textContent = 'Koniec czasu'; }
+    if (q && f.deadline) { timer.dataset.deadline = f.deadline; } else { delete timer.dataset.deadline; timer.textContent = 'Zamknięte'; }
     $('fff-progress').textContent = 'Odpowiedziało ' + f.answeredCount + ' z ' + f.eligibleCount;
     show($('fff-q-actions'), q);
     show($('fff-res'), !q);
@@ -828,12 +829,13 @@
       use.title = canPick(st) ? '' : 'Najpierw pokaż wszystkie odpowiedzi';
     }
     // 50:50
-    $('fifty-info').textContent = q && q.removed.length ? 'Usunięte: ' + q.removed.join(', ') : 'Serwer usunie dwie błędne.';
+    $('fifty-info').textContent = q && q.removed.length ? 'Usunięte: ' + q.removed.join(', ') : r.lifelines.fifty === 'available' ? 'Serwer usunie dwie błędne.' : 'Koło wykorzystane.';
     // Publiczność
     const a = r.audience;
     const at = $('aud-timer');
     if (a && a.status === 'voting') at.dataset.deadline = a.deadline; else { delete at.dataset.deadline; at.textContent = a ? 'Zamknięte' : st.game.settings.audienceSeconds + ' s'; }
-    $('aud-votes').textContent = a ? 'Głosy: ' + a.voted + ' / ' + a.eligible : 'Głosują wszyscy poza graczem';
+    $('aud-votes').textContent = a ? 'Głosy: ' + a.voted + ' / ' + a.eligible : r.lifelines.audience === 'available' ? 'Głosują wszyscy poza graczem' : 'Koło wykorzystane.';
+    if (!a && r.lifelines.audience !== 'available') at.textContent = '';
     const bars = $('aud-bars');
     show(bars, !!(a && a.percent));
     if (a && a.percent) drawBars(bars, a.percent, q ? q.removed : []);
@@ -880,7 +882,9 @@
       } else {
         info.appendChild(el('span', 'muted', 'Koniec rozmowy (' + who + ')' + (ph.friend ? ' – bez odpowiedzi' : '')));
       }
-    } else if (phAvail) {
+    } else if (!phAvail) {
+      info.appendChild(el('span', 'muted', 'Koło wykorzystane.'));
+    } else {
       info.appendChild(el('span', 'muted small', st.game.settings.phoneSeconds + ' s; „Na żywo” = sam licznik'));
     }
   }
@@ -951,7 +955,7 @@
     $('over-label').textContent = win ? 'Wygrana!' : 'Koniec rundy';
     $('over-name').textContent = r ? r.player.name : '';
     $('over-amount').textContent = f ? money(f.amount) : '';
-    $('over-reason').textContent = f ? (REASONS[f.reason] || '') + (f.reason !== 'win' ? ' Doszedł do pytania ' + r.level + '.' : '') : '';
+    $('over-reason').textContent = f ? (REASONS[f.reason] || '') + (f.reason !== 'win' ? ' Ostatnie pytanie: nr ' + r.level + '.' : '') : '';
     const res = r && r.result;
     const q = r && r.question;
     let cor = '';
@@ -1015,7 +1019,7 @@
       if (ack && (ack.error === 'BAD_TOKEN' || ack.error === 'GAME_ENDED')) {
         ss.del();
         try { conn.socket.disconnect(); } catch (e) { /* nic */ }
-        showFatal('Nieprawidłowy link prowadzącego', (ack.message || '') + ' Link mógł zostać zmieniony albo gra się zakończyła. Poproś organizatora o aktualny link.');
+        showFatal('Nieprawidłowy link prowadzącego', 'Link mógł zostać zmieniony albo gra się zakończyła. Poproś organizatora o aktualny link.');
         show($('conn-badge'), false);
       } else if (ack && ack.error !== 'OFFLINE') {
         toast((ack && ack.message) || 'Nie udało się dołączyć do gry.', 'err');
