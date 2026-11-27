@@ -30,6 +30,11 @@ body.idle, body.idle * { cursor: none !important; }
 }
 .layer.on { opacity: 1; visibility: visible; transition: opacity 500ms var(--ease-out), visibility 0s; }
 
+/* połysk pola przycinany osobno – Chromium czasem gubi clip-path rodzica na ::before */
+/* własna warstwa dla animowanych pól – inaczej Chromium zostawia nieodświeżony róg po animacji */
+.ans, .fr-slot, .ov { will-change: transform; }
+#stage .lz-in::before { clip-path: polygon(calc(var(--cut) - 1px) 0, 100% 0, 100% 100%, 0 100%, 0 calc(var(--cut) - 1px)); }
+
 .logo { display: block; height: auto; filter: drop-shadow(0 4px 14px rgba(0,0,0,.55)); }
 
 /* Wspólne pole-nakładka z chromowaną ramką */
@@ -91,7 +96,7 @@ body.show-ui .start-show.is-done.can-fs { opacity: .8 !important; pointer-events
 .count-num.bump { animation: bump 380ms var(--ease-out); }
 .lock-badge { align-self: center; font-size: 30px; font-weight: 700; padding: 8px 20px; color: #fff; background: var(--g-bad); border: 2px solid var(--c-bad-frame); letter-spacing: .06em; }
 
-.lobby-bottom { position: absolute; left: 110px; right: 110px; top: 770px; bottom: 44px; display: flex; gap: 40px; }
+.lobby-bottom { position: absolute; left: 110px; right: 110px; top: 790px; bottom: 80px; display: flex; gap: 40px; }
 .names { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 12px 14px; overflow: hidden; }
 .name-chip {
   font-size: 34px; font-weight: 600; line-height: 1; padding: 10px 22px 11px;
@@ -117,7 +122,7 @@ body.show-ui .start-show.is-done.can-fs { opacity: .8 !important; pointer-events
 .q-row::before { height: 3px; margin-top: -1.5px; }
 .q-box { --cut: 26px; height: 196px; }
 .q-box .lz-in { justify-content: center; text-align: center; padding: 14px 56px; }
-.q-text { display: block; font-size: 48px; font-weight: 600; line-height: 1.17; overflow-wrap: anywhere; }
+.q-text { display: block; text-wrap: balance; font-size: 48px; font-weight: 600; line-height: 1.17; overflow-wrap: anywhere; }
 .answers { gap: 18px; }
 .answers-row { gap: 44px; padding: 0 60px; }
 .answers-row::before { height: 3px; margin-top: -1.5px; }
@@ -145,7 +150,7 @@ body.show-ui .start-show.is-done.can-fs { opacity: .8 !important; pointer-events
 .ans .lz-in > * { transition: opacity 500ms var(--ease-out); }
 /* 50:50 – pole gaśnie */
 .ans.is-gone { transform: scale(.965); background-color: var(--c-frame-dim); }
-.ans.is-gone .lz-in { filter: brightness(.32) saturate(.5); }
+.ans.is-gone .lz-in { filter: brightness(.5) saturate(.55); }
 .ans.is-gone .lz-in > * { opacity: 0; }
 
 /* ---------- FFF_QUESTION ---------- */
@@ -210,7 +215,7 @@ body.show-ui .start-show.is-done.can-fs { opacity: .8 !important; pointer-events
 .fr-row.win { background: var(--g-locked); color: var(--c-on-locked); border-left-color: var(--c-locked-frame); }
 .fr-row.win .r-pos, .fr-row.win .r-time, .fr-row.win .r-ok { color: var(--c-on-locked); }
 .fr-row.win.shown { animation: win-row 900ms var(--ease-out); }
-.fr-more { margin-top: 14px; font-size: 28px; color: var(--c-muted); letter-spacing: .06em; }
+.fr-more { opacity: 0; transition: opacity 500ms; margin-top: 14px; font-size: 28px; color: var(--c-muted); letter-spacing: .06em; }
 .fr-empty { font-size: 40px; color: var(--c-muted); padding: 20px 0; }
 
 .fr-banner {
@@ -220,6 +225,7 @@ body.show-ui .start-show.is-done.can-fs { opacity: .8 !important; pointer-events
   color: var(--c-gold); background: rgba(5,8,36,.85); border-top: 3px solid var(--c-gold); border-bottom: 3px solid var(--c-gold);
   opacity: 0; transition: opacity 500ms var(--ease-out), transform 500ms var(--ease-out);
 }
+.fr-more.shown { opacity: 1; }
 .fr-banner.shown { opacity: 1; transform: translateX(-50%); }
 .fr-banner.tie { color: var(--c-locked-1); border-color: var(--c-locked-1); }
 
@@ -230,7 +236,8 @@ body.show-ui .start-show.is-done.can-fs { opacity: .8 !important; pointer-events
 .g-player .lbl { font-size: 24px; }
 .g-player-name { font-size: 58px; font-weight: 700; line-height: 1.05; white-space: nowrap; overflow: hidden; text-overflow: ellipsis; text-shadow: 0 2px 6px rgba(0,0,0,.6); }
 .g-plate { --cut: 22px; flex: 0 0 auto; height: 120px; min-width: 560px; transition: opacity 500ms var(--ease-out), transform 500ms var(--ease-out); }
-.g-plate .lz-in { justify-content: center; gap: 26px; padding: 0 40px; }
+.g-plate { padding: var(--frame-w); }
+.g-plate .lz-in { position: relative; inset: auto; height: 100%; justify-content: center; gap: 26px; padding: 0 40px; }
 .g-plate-lbl { font-size: 32px; font-weight: 600; letter-spacing: .16em; text-transform: uppercase; color: var(--c-muted); white-space: nowrap; }
 .g-plate-amt { font-size: 88px; font-weight: 700; color: var(--c-gold); line-height: 1; font-variant-numeric: tabular-nums; white-space: nowrap; }
 .g-plate.bump { animation: plate-bump 700ms var(--ease-out); }
@@ -248,11 +255,13 @@ body.show-ui .start-show.is-done.can-fs { opacity: .8 !important; pointer-events
 .intro-card.play .intro-sub { animation: rise-in 500ms var(--ease-out) 750ms both; }
 
 .ready-no { font-size: 70px; font-weight: 700; letter-spacing: .24em; text-transform: uppercase; color: #fff; }
+.ready-amt .za { font-size: .5em; color: var(--c-gold-soft); margin-right: .15em; }
 .ready-amt { margin-top: 8px; font-size: 156px; font-weight: 700; line-height: 1.05; color: var(--c-gold); font-variant-numeric: tabular-nums; text-shadow: 0 4px 12px rgba(0,0,0,.6), 0 0 40px rgba(242,181,68,.35); }
 .ready-safe { margin-top: 16px; font-size: 40px; font-weight: 700; letter-spacing: .14em; text-transform: uppercase; color: var(--c-gold-soft); }
 .ready-note { margin-top: 18px; font-size: 34px; color: var(--c-muted); }
 .ready-card.play .ready-no { animation: rise-in 500ms var(--ease-out) both; }
-.ready-card.play .ready-amt { animation: pop-in 700ms var(--ease-out) 200ms both; }
+.ready-card.play .ready-amt .za { font-size: .5em; color: var(--c-gold-soft); margin-right: .15em; }
+.ready-amt { animation: pop-in 700ms var(--ease-out) 200ms both; }
 .ready-card.play .ready-safe, .ready-card.play .ready-note { animation: fade-in 500ms var(--ease-out) 600ms both; }
 
 .final-card { font-size: 100px; }

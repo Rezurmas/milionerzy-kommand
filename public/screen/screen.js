@@ -87,7 +87,7 @@
       const row = el('div', 'answers-row rail-row');
       for (let c = 0; c < 2; c++) {
         const L = LETTERS[r * 2 + c];
-        const root = el('div', 'lz ans ' + (cls || ''));
+        const root = el('div', 'lz ans is-hidden ' + (cls || ''));
         const inner = el('div', 'lz-in');
         const letter = el('span', 'lz-letter', L + ':');
         const text = el('span', 'lz-text');
@@ -273,6 +273,7 @@
 
     const banner = $('frBanner');
     banner.classList.remove('shown', 'tie');
+    $('frMore').classList.remove('shown');
     const win = results.find((r) => r.playerId === f.winnerId);
     if (f.tie) { setText(banner, 'Remis! O zwycięzcy zdecyduje prowadzący'); banner.classList.add('tie'); }
     else if (win) setText(banner, 'Najszybciej: ' + win.name + ' – ' + secs(win.timeMs));
@@ -280,18 +281,18 @@
 
     // odsłanianie: kolejność po literze, potem wyniki od najwolniejszego
     let t = 500;
-    slots.forEach((sl) => { fffSeq.at(t, () => { sl.classList.add('shown', 'lz--correct', 'pop'); sfx('answerIn'); }); t += 650; });
+    slots.forEach((sl) => { fffSeq.at(t, () => { sl.classList.add('shown', 'lz--correct', 'pop'); sfx('answerIn'); }); t += 550; });
     t += 400;
     for (let i = rows.length - 1; i >= 1; i--) {
       const row = rows[i];
       fffSeq.at(t, () => { row.classList.add('shown'); sfx('tick'); });
-      t += 380;
+      t += 300;
     }
     if (rows.length) {
       t += 700;
       fffSeq.at(t, () => { rows[0].classList.add('shown'); sfx(rows[0].classList.contains('win') || f.tie ? 'fffReveal' : 'tick'); });
     }
-    fffSeq.at(t + 400, () => banner.classList.add('shown'));
+    fffSeq.at(t + 400, () => { banner.classList.add('shown'); $('frMore').classList.add('shown'); });
   }
 
   // ---------- Drabinka ----------
@@ -551,7 +552,8 @@
     tog(ready, 'on', ph === 'Q_READY');
     if (ph === 'Q_READY') {
       setText($('readyNo'), 'Pytanie ' + L);
-      setText($('readyAmt'), 'za ' + money(step.amount));
+      const ra = $('readyAmt');
+      if (ra._amt !== step.amount) { ra._amt = step.amount; ra.textContent = ''; ra.append(el('span', 'za', 'za'), document.createTextNode(money(step.amount))); }
       tog($('readySafe'), 'hidden', !step.safe);
       const w = r.winnings || {};
       setText($('readyNote'), L > 1 ? 'Masz już ' + money(w.current) + (w.ifWrong ? ' · gwarantowane ' + money(w.ifWrong) : '') : '');
@@ -632,6 +634,13 @@
       });
       void entering;
       fitAnswers(gAns, 40, 22);
+    } else {
+      // brak pytania (Q_READY) – pola odpowiedzi czekają ukryte, bez stanów poprzedniego pytania
+      LETTERS.forEach((Lt) => {
+        const a = gAns[Lt];
+        a.root.classList.add('is-hidden');
+        a.root.classList.remove('lz--selected', 'lz--locked', 'lz--correct', 'lz--wrong', 'is-gone');
+      });
     }
 
     // nakładki kół
@@ -865,5 +874,5 @@
   }
 
   // dla testów i diagnostyki
-  window.__screen = { get state() { return S; } };
+  window.__screen = { get state() { return S; }, inject: onState };
 })();
