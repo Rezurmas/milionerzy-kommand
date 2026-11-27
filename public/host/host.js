@@ -421,7 +421,9 @@
     switch (st.phase) {
       case 'LOBBY': return eligible(st) > 0 ? ['startFff'] : ['assignPlayer'];
       case 'FFF_QUESTION': return ['closeFff'];
-      case 'FFF_RESULTS': return allowed('confirmWinner', st) ? ['confirmWinner'] : ['startFff'];
+      case 'FFF_RESULTS':
+        if (allowed('confirmWinner', st)) return ['confirmWinner'];
+        return st.fff && st.fff.tie ? null : ['startFff']; // remis: prowadzący wybiera sam
       case 'INTRO_PLAYER': return ['startRound'];
       case 'Q_READY': return ['showQuestion'];
       case 'Q_SHOWN': return ['showAnswer'];
