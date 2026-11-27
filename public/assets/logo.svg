@@ -6,5 +6,5 @@
     </linearGradient>
   </defs>
   <path d="M24 4H636V96L616 116H4V24Z" fill="#0B1650" stroke="url(#g)" stroke-width="4"/>
-  <text x="320" y="76" text-anchor="middle" font-family="'Barlow Semi Condensed','Arial Narrow',Arial,sans-serif" font-weight="700" font-size="54" letter-spacing="10" fill="url(#g)">DROGA DO MILIONA</text>
+  <text x="320" y="76" text-anchor="middle" font-family="'Barlow Semi Condensed','Arial Narrow',Arial,sans-serif" font-weight="700" font-size="50" letter-spacing="6" textLength="560" lengthAdjust="spacingAndGlyphs" fill="url(#g)">DROGA DO MILIONA</text>
 </svg>

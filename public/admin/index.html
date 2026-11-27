@@ -1,0 +1,44 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="color-scheme" content="dark">
+  <title>Organizator – Droga do Miliona</title>
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/shared/style.css">
+  <link rel="stylesheet" href="/admin/admin.css">
+</head>
+<body>
+  <a class="skip-link" href="#main">Przejdź do treści</a>
+
+  <header class="adm-top">
+    <div class="adm-top__in">
+      <a class="adm-brand" href="#/sets" aria-label="Droga do Miliona – panel organizatora, zestawy">
+        <img src="/assets/logo.svg" alt="" width="192" height="36">
+        <span class="adm-brand__role">Organizator</span>
+      </a>
+      <nav class="adm-nav hidden" id="nav" aria-label="Menu główne">
+        <a href="#/sets" data-nav="sets">Zestawy</a>
+        <a href="#/new" data-nav="new">Nowa gra</a>
+        <a href="#/games" data-nav="games">Gry</a>
+      </nav>
+      <div class="adm-user hidden" id="user">
+        <span class="adm-user__name" id="user-name"></span>
+        <button type="button" class="btn btn--ghost btn--sm" id="logout">Wyloguj</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="main" class="adm-main" tabindex="-1">
+    <noscript><p class="card">Panel organizatora wymaga włączonego JavaScriptu.</p></noscript>
+    <div id="view"><p class="adm-loading">Ładowanie…</p></div>
+  </main>
+
+  <div class="toast hidden" id="toast" role="status" aria-live="polite"></div>
+
+  <script src="/shared/client.js"></script>
+  <script src="/admin/admin.js"></script>
+</body>
+</html>

@@ -76,6 +76,9 @@ function createServer(overrides = {}) {
   app.use((err, req, res, next) => {
     console.error(err);
     if (res.headersSent) return;
+    if (err.type === 'entity.too.large') {
+      return res.status(413).json({ ok: false, error: 'TOO_LARGE', message: 'Za duży plik lub zapytanie (limit 2 MB).' });
+    }
     const status = err.status || (err.type === 'entity.parse.failed' ? 400 : 500);
     res.status(status).json({ ok: false, error: status === 400 ? 'BAD_REQUEST' : 'SERVER_ERROR', message: status === 400 ? 'Niepoprawne dane.' : 'Błąd serwera.' });
   });
