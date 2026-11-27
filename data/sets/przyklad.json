@@ -1,0 +1,35 @@
+{
+  "name": "Przykładowy zestaw – wiedza ogólna",
+  "questions": [
+    { "level": 1, "text": "Ile nóg ma pająk?", "answers": { "A": "6", "B": "8", "C": "10", "D": "4" }, "correct": "B", "fiftyRemove": ["C", "D"], "note": "Owady mają 6 nóg, pająki (pajęczaki) – 8." },
+    { "level": 1, "text": "Jaki kolor powstaje ze zmieszania farby niebieskiej i żółtej?", "answers": { "A": "Zielony", "B": "Fioletowy", "C": "Pomarańczowy", "D": "Brązowy" }, "correct": "A", "fiftyRemove": ["B", "D"] },
+    { "level": 2, "text": "Które miasto jest stolicą Polski?", "answers": { "A": "Kraków", "B": "Gdańsk", "C": "Warszawa", "D": "Poznań" }, "correct": "C", "note": "Kraków był stolicą do przełomu XVI i XVII wieku." },
+    { "level": 2, "text": "Ile dni ma rok przestępny?", "answers": { "A": "364", "B": "365", "C": "366", "D": "367" }, "correct": "C", "fiftyRemove": ["A", "D"] },
+    { "level": 3, "text": "Która planeta jest najbliżej Słońca?", "answers": { "A": "Wenus", "B": "Merkury", "C": "Mars", "D": "Ziemia" }, "correct": "B" },
+    { "level": 3, "text": "Jak nazywa się najdłuższa rzeka w Polsce?", "answers": { "A": "Odra", "B": "Warta", "C": "Bug", "D": "Wisła" }, "correct": "D", "note": "Wisła ma ok. 1047 km długości." },
+    { "level": 4, "text": "Kto jest autorem „Pana Tadeusza”?", "answers": { "A": "Juliusz Słowacki", "B": "Adam Mickiewicz", "C": "Henryk Sienkiewicz", "D": "Bolesław Prus" }, "correct": "B" },
+    { "level": 4, "text": "Ile wynosi pierwiastek kwadratowy z 144?", "answers": { "A": "11", "B": "12", "C": "13", "D": "14" }, "correct": "B", "fiftyRemove": ["A", "D"] },
+    { "level": 5, "text": "Który pierwiastek chemiczny ma symbol Fe?", "answers": { "A": "Fluor", "B": "Fosfor", "C": "Żelazo", "D": "Ferm" }, "correct": "C", "note": "Symbol pochodzi od łacińskiego ferrum." },
+    { "level": 5, "text": "Która organella jest nazywana „elektrownią” komórki, bo wytwarza większość ATP?", "answers": { "A": "Jądro komórkowe", "B": "Mitochondrium", "C": "Rybosom", "D": "Lizosom" }, "correct": "B", "fiftyRemove": ["A", "D"], "note": "ATP to główny nośnik energii w komórce." },
+    { "level": 6, "text": "W którym roku Polska wstąpiła do Unii Europejskiej?", "answers": { "A": "1999", "B": "2002", "C": "2004", "D": "2007" }, "correct": "C", "note": "1 maja 2004 r. W 1999 r. Polska weszła do NATO." },
+    { "level": 6, "text": "Który szczyt jest najwyższy w Polsce?", "answers": { "A": "Śnieżka", "B": "Rysy", "C": "Giewont", "D": "Babia Góra" }, "correct": "B", "note": "Polski wierzchołek Rysów ma 2499 m n.p.m." },
+    { "level": 7, "text": "Z ilu kości zwykle składa się szkielet dorosłego człowieka?", "answers": { "A": "186", "B": "206", "C": "226", "D": "246" }, "correct": "B" },
+    { "level": 7, "text": "Które państwo ma największą powierzchnię?", "answers": { "A": "Kanada", "B": "Chiny", "C": "Stany Zjednoczone", "D": "Rosja" }, "correct": "D", "note": "Kanada jest druga." },
+    { "level": 8, "text": "Ile w przybliżeniu wynosi prędkość światła w próżni?", "answers": { "A": "300 000 km/s", "B": "30 000 km/s", "C": "3 000 000 km/s", "D": "150 000 km/s" }, "correct": "A" },
+    { "level": 8, "text": "Do którego zaboru trafiła Warszawa po III rozbiorze Polski w 1795 r.?", "answers": { "A": "Rosyjskiego", "B": "Austriackiego", "C": "Pruskiego", "D": "Szwedzkiego" }, "correct": "C", "fiftyRemove": ["B", "D"], "note": "Pod zaborem rosyjskim Warszawa znalazła się dopiero po 1815 r." },
+    { "level": 9, "text": "Ile wynosi suma kątów wewnętrznych sześciokąta?", "answers": { "A": "540°", "B": "720°", "C": "900°", "D": "360°" }, "correct": "B", "note": "(n − 2) · 180° = 4 · 180°." },
+    { "level": 9, "text": "Która stolica leży najdalej na północ?", "answers": { "A": "Oslo", "B": "Helsinki", "C": "Reykjavík", "D": "Sztokholm" }, "correct": "C" },
+    { "level": 10, "text": "Kto był pierwszym Polakiem w kosmosie?", "answers": { "A": "Mirosław Hermaszewski", "B": "Władysław Kozakiewicz", "C": "Zenon Jankowski", "D": "Jerzy Kukuczka" }, "correct": "A", "note": "Lot w 1978 r. Zenon Jankowski był jego dublerem." },
+    { "level": 10, "text": "Która z tych liczb jest liczbą pierwszą?", "answers": { "A": "91", "B": "87", "C": "97", "D": "51" }, "correct": "C", "note": "91 = 7 · 13, 87 = 3 · 29, 51 = 3 · 17." },
+    { "level": 11, "text": "Ile w przybliżeniu wynosi liczba Avogadra?", "answers": { "A": "6,02 · 10²³", "B": "3,14 · 10²³", "C": "6,67 · 10⁻¹¹", "D": "9,81 · 10²" }, "correct": "A" },
+    { "level": 11, "text": "W którym mieście zawarto w 1569 r. unię polsko-litewską?", "answers": { "A": "W Krewie", "B": "W Lublinie", "C": "W Horodle", "D": "W Wilnie" }, "correct": "B" },
+    { "level": 12, "text": "Który z tych metali ma najwyższą temperaturę topnienia?", "answers": { "A": "Wolfram", "B": "Żelazo", "C": "Platyna", "D": "Tytan" }, "correct": "A", "note": "Wolfram topi się w ok. 3422 °C." },
+    { "level": 12, "text": "Jak nazywa się najgłębsze znane miejsce oceanów?", "answers": { "A": "Głębia Challengera", "B": "Głębia Sirena", "C": "Rów Portorykański", "D": "Głębia Horizon" }, "correct": "A", "note": "Leży w Rowie Mariańskim, ok. 10 900 m." }
+  ],
+  "fff": [
+    { "type": "order", "text": "Ułóż od najmniejszego do największego:", "answers": { "A": "Tkanka", "B": "Atom", "C": "Narząd", "D": "Komórka" }, "order": ["B", "D", "A", "C"] },
+    { "type": "order", "text": "Ułóż planety od najbliższej Słońcu:", "answers": { "A": "Mars", "B": "Wenus", "C": "Jowisz", "D": "Merkury" }, "order": ["D", "B", "A", "C"] },
+    { "type": "order", "text": "Ułóż wydarzenia od najwcześniejszego:", "answers": { "A": "Konstytucja 3 Maja", "B": "Chrzest Polski", "C": "Odzyskanie niepodległości", "D": "Bitwa pod Grunwaldem" }, "order": ["B", "D", "A", "C"] },
+    { "type": "single", "text": "Które z tych zwierząt jest ssakiem?", "answers": { "A": "Rekin", "B": "Delfin", "C": "Pingwin", "D": "Krokodyl" }, "correct": "B" }
+  ]
+}

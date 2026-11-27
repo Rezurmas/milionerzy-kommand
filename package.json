@@ -1,0 +1,36 @@
+{
+  "name": "droga-do-miliona",
+  "version": "1.0.0",
+  "description": "Klasowy teleturniej z drabinką do miliona – serwer, projektor, prowadzący, tablet, telefony",
+  "main": "server/index.js",
+  "scripts": {
+    "start": "node --disable-warning=ExperimentalWarning server/index.js",
+    "dev": "node --disable-warning=ExperimentalWarning --watch server/index.js",
+    "test": "node --disable-warning=ExperimentalWarning --test \"test/**/*.test.js\"",
+    "create-admin": "node --disable-warning=ExperimentalWarning scripts/create-admin.js",
+    "sim": "node --disable-warning=ExperimentalWarning test/sim.js"
+  },
+  "repository": {
+    "type": "git",
+    "url": "git+https://github.com/joakto-bot/milionerzy-game.git"
+  },
+  "keywords": [],
+  "author": "",
+  "license": "UNLICENSED",
+  "bugs": {
+    "url": "https://github.com/joakto-bot/milionerzy-game/issues"
+  },
+  "homepage": "https://github.com/joakto-bot/milionerzy-game#readme",
+  "dependencies": {
+    "express": "^4.22.3",
+    "qrcode": "^1.5.4",
+    "socket.io": "^4.8.4"
+  },
+  "devDependencies": {
+    "socket.io-client": "^4.8.4"
+  },
+  "private": true,
+  "engines": {
+    "node": ">=22.5"
+  }
+}
