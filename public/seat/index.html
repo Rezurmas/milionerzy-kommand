@@ -1,0 +1,119 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="color-scheme" content="dark">
+  <meta name="mobile-web-app-capable" content="yes">
+  <meta name="apple-mobile-web-app-capable" content="yes">
+  <title>Gorący fotel – Droga do Miliona</title>
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/shared/style.css">
+  <link rel="stylesheet" href="/seat/seat.css">
+</head>
+<body class="seat">
+  <div class="conn-badge hidden" id="conn-badge" role="status">Brak połączenia – łączę ponownie…</div>
+  <button type="button" class="seat-fs" id="fs-btn" aria-label="Pełny ekran" title="Pełny ekran">
+    <svg viewBox="0 0 24 24" width="22" height="22" aria-hidden="true"><path fill="currentColor" d="M4 4h6v2H6v4H4V4zm10 0h6v6h-2V6h-4V4zM4 14h2v4h4v2H4v-6zm14 0h2v6h-6v-2h4v-4z"/></svg>
+  </button>
+
+  <main class="scene" id="scene" data-testid="scene" data-phase="">
+
+    <!-- Parowanie / komunikaty -->
+    <section class="s-center" id="s-pair">
+      <img class="s-logo" src="/assets/logo.svg" alt="Droga do Miliona" width="560" height="105">
+      <div class="label">Tablet gracza</div>
+      <p class="s-note hidden" id="pair-note"></p>
+      <div class="pair-box lz lz--gold" id="pair-box">
+        <div class="lz-in"><span class="pair-code" id="pair-code" data-testid="pair-code">······</span></div>
+      </div>
+      <p class="s-big">Wpisz ten kod w panelu prowadzącego</p>
+    </section>
+
+    <section class="s-center hidden" id="s-wait">
+      <img class="s-logo" src="/assets/logo.svg" alt="Droga do Miliona" width="560" height="105">
+      <div class="label" id="wait-label"></div>
+      <h1 class="s-title" id="wait-title"></h1>
+      <p class="s-big" id="wait-text"></p>
+      <div class="s-timer hidden" id="wait-timer"></div>
+    </section>
+
+    <!-- Gra -->
+    <section class="s-game hidden" id="s-game">
+      <header class="s-top">
+        <div class="s-lifes">
+          <div class="s-life">
+            <button type="button" class="lifeline lz" id="life-fifty" data-testid="seat-lifeline-fifty" aria-label="Koło 50:50">
+              <span class="lz-in"><span class="life-5050">50:50</span></span>
+            </button>
+            <span class="s-life-st" id="lst-fifty"></span>
+          </div>
+          <div class="s-life">
+            <button type="button" class="lifeline lz" id="life-audience" data-testid="seat-lifeline-audience" aria-label="Pytanie do publiczności">
+              <span class="lz-in"><svg viewBox="0 0 32 32" aria-hidden="true"><g fill="currentColor"><circle cx="16" cy="9" r="4.2"/><path d="M8.5 25c0-4.6 3.4-8 7.5-8s7.5 3.4 7.5 8z"/><circle cx="6.5" cy="12" r="3"/><path d="M1 25c0-3.6 2.4-6.2 5.5-6.2 1 0 1.9.2 2.6.7A10 10 0 0 0 6.9 25z"/><circle cx="25.5" cy="12" r="3"/><path d="M31 25c0-3.6-2.4-6.2-5.5-6.2-1 0-1.9.2-2.6.7a10 10 0 0 1 2.2 5.5z"/></g></svg></span>
+            </button>
+            <span class="s-life-st" id="lst-audience"></span>
+          </div>
+          <div class="s-life">
+            <button type="button" class="lifeline lz" id="life-phone" data-testid="seat-lifeline-phone" aria-label="Telefon do przyjaciela">
+              <span class="lz-in"><svg viewBox="0 0 32 32" aria-hidden="true"><path fill="currentColor" d="M9.3 3.5c.7-.3 1.5 0 1.9.6l3 4.8c.4.7.3 1.5-.3 2.1l-2.2 2a15 15 0 0 0 7.3 7.3l2-2.2c.6-.6 1.4-.7 2.1-.3l4.8 3c.6.4.9 1.2.6 1.9l-1.2 3.3c-.4 1-1.4 1.6-2.5 1.5C13.6 26.6 5.4 18.4 4.5 7.2c-.1-1.1.5-2.1 1.5-2.5z"/></svg></span>
+            </button>
+            <span class="s-life-st" id="lst-phone"></span>
+          </div>
+        </div>
+        <div class="s-amounts">
+          <div class="s-amt s-amt--for"><span class="label">Grasz o</span><b class="money" id="amt-for"></b></div>
+          <div class="s-amt"><span class="label">Masz</span><b class="money" id="amt-cur"></b></div>
+          <div class="s-amt"><span class="label">Po błędzie</span><b class="money" id="amt-wrong"></b></div>
+        </div>
+      </header>
+
+      <div class="s-body">
+        <div class="s-play">
+          <div class="s-qrow rail-row">
+            <div class="lz s-q" id="s-q"><div class="lz-in"><span class="lz-text" id="q-text"></span></div></div>
+          </div>
+          <div class="answers s-answers">
+            <div class="answers-row rail-row">
+              <button type="button" class="lz s-ans" id="ans-A" data-letter="A" data-testid="seat-answer-A"><span class="lz-in"><span class="lz-letter">A:</span><span class="lz-text"></span></span></button>
+              <button type="button" class="lz s-ans" id="ans-B" data-letter="B" data-testid="seat-answer-B"><span class="lz-in"><span class="lz-letter">B:</span><span class="lz-text"></span></span></button>
+            </div>
+            <div class="answers-row rail-row">
+              <button type="button" class="lz s-ans" id="ans-C" data-letter="C" data-testid="seat-answer-C"><span class="lz-in"><span class="lz-letter">C:</span><span class="lz-text"></span></span></button>
+              <button type="button" class="lz s-ans" id="ans-D" data-letter="D" data-testid="seat-answer-D"><span class="lz-in"><span class="lz-letter">D:</span><span class="lz-text"></span></span></button>
+            </div>
+          </div>
+          <div class="s-status" id="s-status" aria-live="polite"></div>
+        </div>
+
+        <aside class="s-side">
+          <div class="s-panel hidden" id="p-aud">
+            <div class="s-panel-head"><span class="label">Publiczność</span><span class="s-panel-meta" id="aud-meta"></span></div>
+            <div class="s-bars" id="aud-bars"></div>
+          </div>
+          <div class="s-panel hidden" id="p-phone">
+            <div class="s-panel-head"><span class="label">Telefon do przyjaciela</span><span class="s-panel-meta" id="phone-meta"></span></div>
+            <div class="s-phone" id="phone-body"></div>
+          </div>
+          <div class="ladder s-ladder" id="s-ladder" aria-label="Drabinka"></div>
+        </aside>
+      </div>
+    </section>
+
+    <!-- Koniec rundy -->
+    <section class="s-center hidden" id="s-end">
+      <img class="s-logo s-logo--sm" src="/assets/logo.svg" alt="Droga do Miliona" width="420" height="79">
+      <div class="label" id="end-label"></div>
+      <h1 class="s-title" id="end-title"></h1>
+      <div class="s-win money" id="end-amount"></div>
+      <p class="s-big" id="end-text"></p>
+      <p class="s-note" id="end-thanks">Dziękujemy! Za chwilę kolejny gracz.</p>
+    </section>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/shared/client.js"></script>
+  <script src="/seat/seat.js"></script>
+</body>
+</html>

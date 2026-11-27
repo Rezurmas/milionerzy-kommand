@@ -1,0 +1,321 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="referrer" content="no-referrer">
+  <meta name="color-scheme" content="dark">
+  <title>Prowadzący – Droga do Miliona</title>
+  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+  <link rel="stylesheet" href="/shared/style.css">
+  <link rel="stylesheet" href="/host/host.css">
+</head>
+<body class="host">
+  <div class="conn-badge hidden" id="conn-badge" role="status">Brak połączenia z serwerem – łączę ponownie…</div>
+
+  <!-- ===== Nagłówek ===== -->
+  <header class="h-top">
+    <img class="h-logo" src="/assets/logo.svg" alt="Droga do Miliona" width="176" height="33">
+    <div class="h-meta">
+      <span class="h-kv"><span class="label">PIN</span><b id="h-pin">––––––</b></span>
+      <span class="h-kv h-kv--player"><span class="label">Gracz</span><b id="h-player">—</b></span>
+    </div>
+    <div class="h-status">
+      <button type="button" class="h-dev" id="dev-screen" title="Projektor – kliknij, by połączyć lub odłączyć"><span class="dot"></span>Projektor</button>
+      <button type="button" class="h-dev" id="dev-seat" title="Tablet gracza – kliknij, by połączyć lub odłączyć"><span class="dot"></span>Tablet</button>
+      <button type="button" class="h-dev" id="dev-players" title="Uczestnicy – lista"><span class="dot"></span><span id="h-count">0</span></button>
+      <span class="h-dev h-dev--static" id="dev-conn"><span class="dot"></span><span id="conn-text">Łączenie…</span></span>
+    </div>
+    <div class="h-tools">
+      <button type="button" class="btn btn--ghost btn--sm" id="keys-btn" title="Skróty klawiszowe">Skróty <kbd>?</kbd></button>
+      <button type="button" class="btn btn--danger btn--sm" data-act="endGame">Zakończ grę</button>
+    </div>
+  </header>
+
+  <!-- ===== Parowanie (przenoszone: w lobby duże, w grze pasek pod nagłówkiem) ===== -->
+  <div id="pair-slot-top"></div>
+  <section class="pair" id="pair" aria-label="Połącz urządzenie">
+    <div class="pair-head">
+      <span class="label">Połącz urządzenie</span>
+      <span class="pair-hint">Wpisz kod z projektora lub tabletu</span>
+    </div>
+    <form class="pair-form" id="pair-form" autocomplete="off">
+      <input id="pair-input" data-testid="pair-input" type="text" inputmode="text" maxlength="9" spellcheck="false"
+             autocapitalize="characters" autocomplete="off" placeholder="np. K7MQ2X" aria-label="Kod parowania">
+      <button type="submit" class="btn btn--ok" id="pair-btn" data-testid="pair-btn">Połącz</button>
+    </form>
+    <div class="pair-devs">
+      <span class="pair-dev" id="pd-screen"><span class="dot"></span><span class="pd-name">Projektor</span> <span class="pd-st"></span>
+        <button type="button" class="btn btn--ghost btn--sm" data-act="unpair" data-role="screen">Odłącz</button></span>
+      <span class="pair-dev" id="pd-seat"><span class="dot"></span><span class="pd-name">Tablet</span> <span class="pd-st"></span>
+        <button type="button" class="btn btn--ghost btn--sm" data-act="unpair" data-role="seat">Odłącz</button></span>
+    </div>
+    <button type="button" class="pair-close btn btn--ghost btn--sm" id="pair-close" aria-label="Schowaj parowanie">Schowaj</button>
+  </section>
+
+  <!-- ===== Uczestnicy (w lobby w treści, w grze w szufladzie) ===== -->
+  <section class="card people" id="people" aria-label="Uczestnicy">
+    <div class="people-head">
+      <h2 class="label">Uczestnicy <span id="people-count"></span></h2>
+      <button type="button" class="btn btn--sm" data-act="lockJoin" id="lock-btn">Zablokuj dołączanie</button>
+      <button type="button" class="btn btn--ghost btn--sm hidden" id="people-close">Zamknij</button>
+    </div>
+    <p class="muted small" id="people-empty">Nikt jeszcze nie dołączył. Uczniowie wchodzą przez QR albo PIN.</p>
+    <ul class="people-list" id="people-list"></ul>
+  </section>
+  <div class="drawer hidden" id="drawer"><div class="drawer-in" id="drawer-in"></div></div>
+
+  <!-- ===== Scena ===== -->
+  <main class="scene" id="scene" data-testid="scene" data-phase="">
+
+    <!-- Komunikat (zły link, wyrzucenie, ładowanie) -->
+    <section class="view v-msg" id="v-msg">
+      <div class="card msg-card">
+        <img src="/assets/logo.svg" alt="" width="320" height="60">
+        <h1 id="msg-title">Łączenie z grą…</h1>
+        <p id="msg-text" class="muted"></p>
+      </div>
+    </section>
+
+    <!-- LOBBY -->
+    <section class="view v-lobby hidden" id="v-lobby">
+      <div class="lobby-main">
+        <div id="pair-slot-lobby"></div>
+        <div id="people-slot"></div>
+      </div>
+      <div class="lobby-side">
+        <div class="card join-card">
+          <h2 class="label">Dołączanie</h2>
+          <div class="join-row">
+            <img class="join-qr" id="join-qr" alt="Kod QR do dołączenia">
+            <div>
+              <div class="label">PIN gry</div>
+              <div class="join-pin" id="join-pin">––––––</div>
+              <div class="join-url" id="join-url"></div>
+              <p class="muted small" id="join-locked-info"></p>
+            </div>
+          </div>
+        </div>
+        <div class="card start-card">
+          <h2 class="label">Start</h2>
+          <p class="small muted" id="lobby-eligible"></p>
+          <div class="btn-col">
+            <button type="button" class="btn btn--big" data-act="startFff">Start eliminacji</button>
+            <button type="button" class="btn" data-act="assignPlayer">Wybierz gracza ręcznie</button>
+          </div>
+        </div>
+        <div class="card hist-card hidden" id="lobby-hist">
+          <h2 class="label">Zagrali</h2>
+          <ol class="hist" id="lobby-hist-list"></ol>
+        </div>
+      </div>
+    </section>
+
+    <!-- ELIMINACJE -->
+    <section class="view v-fff hidden" id="v-fff">
+      <div class="card fff-card">
+        <div class="fff-head">
+          <span class="label" id="fff-type">Eliminacje</span>
+          <span class="fff-timer" id="fff-timer"></span>
+        </div>
+        <h2 class="fff-text" id="fff-text"></h2>
+        <ol class="fff-answers" id="fff-answers"></ol>
+        <div class="fff-progress" id="fff-progress"></div>
+        <div class="fff-correct hidden" id="fff-correct"></div>
+        <div class="btn-row" id="fff-q-actions">
+          <button type="button" class="btn btn--big" data-act="closeFff">Zakończ teraz</button>
+        </div>
+      </div>
+      <div class="card fff-res hidden" id="fff-res">
+        <div class="fff-res-head">
+          <h2 class="label">Wyniki eliminacji</h2>
+          <span class="fff-tie hidden" id="fff-tie">Remis! Wybierz zwycięzcę z listy.</span>
+        </div>
+        <p class="muted small" id="fff-res-hint">Kliknij wiersz, żeby wybrać innego gracza.</p>
+        <ol class="fff-results" id="fff-results"></ol>
+        <div class="btn-row">
+          <button type="button" class="btn btn--big" data-act="confirmWinner" id="confirm-winner">Zatwierdź zwycięzcę</button>
+          <button type="button" class="btn" data-act="startFff">Kolejne pytanie eliminacyjne</button>
+          <button type="button" class="btn" data-act="assignPlayer">Wybierz gracza ręcznie</button>
+          <button type="button" class="btn btn--ghost" data-act="toLobby">Do lobby</button>
+        </div>
+      </div>
+    </section>
+
+    <!-- PRZEDSTAWIENIE GRACZA -->
+    <section class="view v-intro hidden" id="v-intro">
+      <div class="card intro-card">
+        <div class="label">Na gorącym fotelu</div>
+        <div class="intro-name" id="intro-name"></div>
+        <p class="muted" id="intro-sub"></p>
+        <p class="small muted">Przywitaj gracza i wyjaśnij zasady. Pytanie pojawi się najpierw tylko u Ciebie.</p>
+        <button type="button" class="btn btn--big" data-act="startRound">Zaczynamy – pierwsze pytanie</button>
+      </div>
+    </section>
+
+    <!-- PYTANIE -->
+    <section class="view v-q hidden" id="v-q">
+      <div class="q-main">
+        <div class="card q-card">
+          <div class="q-head">
+            <span class="q-level" id="q-level"></span>
+            <span class="q-onscreen" id="q-onscreen"></span>
+          </div>
+          <div class="q-text" id="q-text"></div>
+          <div class="q-answers">
+            <div class="lz lz--sm q-ans" id="qa-A"><div class="lz-in"><span class="lz-letter">A:</span><span class="lz-text"></span><span class="q-tag"></span></div></div>
+            <div class="lz lz--sm q-ans" id="qa-B"><div class="lz-in"><span class="lz-letter">B:</span><span class="lz-text"></span><span class="q-tag"></span></div></div>
+            <div class="lz lz--sm q-ans" id="qa-C"><div class="lz-in"><span class="lz-letter">C:</span><span class="lz-text"></span><span class="q-tag"></span></div></div>
+            <div class="lz lz--sm q-ans" id="qa-D"><div class="lz-in"><span class="lz-letter">D:</span><span class="lz-text"></span><span class="q-tag"></span></div></div>
+          </div>
+          <div class="q-secret" id="q-secret">
+            <span class="q-secret-ico" aria-hidden="true">
+              <svg viewBox="0 0 24 24" width="22" height="22"><path fill="currentColor" d="M12 2a5 5 0 0 0-5 5v3H6a2 2 0 0 0-2 2v8a2 2 0 0 0 2 2h12a2 2 0 0 0 2-2v-8a2 2 0 0 0-2-2h-1V7a5 5 0 0 0-5-5zm-3 8V7a3 3 0 0 1 6 0v3H9z"/></svg>
+            </span>
+            <span class="q-secret-text" id="q-secret-text">Poprawna odpowiedź ukryta – serwer sprawdzi po ODKRYJ</span>
+          </div>
+          <div class="q-note hidden" id="q-note"></div>
+        </div>
+
+        <!-- Pasek kroków – zawsze w tym samym miejscu -->
+        <div class="card steps" id="steps">
+          <div class="steps-row">
+            <div class="step-grp">
+              <span class="step-lbl">1. Pokaż</span>
+              <button type="button" class="btn" data-act="showQuestion">Pytanie</button>
+              <button type="button" class="btn" data-act="showAnswer" id="btn-show-next">Odpowiedź</button>
+              <button type="button" class="btn" data-act="showAllAnswers">Wszystkie</button>
+            </div>
+            <div class="step-grp">
+              <span class="step-lbl">2. Zaznacz</span>
+              <button type="button" class="btn btn-letter" data-act="select" data-letter="A">A</button>
+              <button type="button" class="btn btn-letter" data-act="select" data-letter="B">B</button>
+              <button type="button" class="btn btn-letter" data-act="select" data-letter="C">C</button>
+              <button type="button" class="btn btn-letter" data-act="select" data-letter="D">D</button>
+              <button type="button" class="btn btn-proposal" data-act="acceptProposal" id="btn-accept">Akceptuj propozycję</button>
+            </div>
+          </div>
+          <div class="steps-row steps-row--main">
+            <button type="button" class="btn btn--step" data-act="lock">Ostateczna odpowiedź</button>
+            <button type="button" class="btn btn--step" data-act="reveal">Odkryj</button>
+            <button type="button" class="btn btn--step" data-act="next" id="btn-next">Następne ▶</button>
+          </div>
+        </div>
+
+        <!-- Koła ratunkowe -->
+        <div class="card lifes" id="lifes">
+          <div class="lifes-head" id="lifes-head">
+            <span class="label">Koła ratunkowe</span>
+            <div class="req hidden" id="req">
+              <span class="req-text" id="req-text"></span>
+              <button type="button" class="btn btn--ok btn--sm" id="req-use" data-ui="useRequest">Użyj</button>
+              <button type="button" class="btn btn--danger btn--sm" data-act="denyRequest">Odrzuć</button>
+            </div>
+          </div>
+          <div class="lifes-grid">
+            <div class="life" id="life-fifty">
+              <div class="life-name">50:50 <span class="life-st" id="ls-fifty"></span></div>
+              <div class="life-body"><span class="muted small" id="fifty-info">Serwer usunie dwie błędne.</span></div>
+              <div class="life-btns"><button type="button" class="btn btn--sm" data-act="fifty">Użyj 50:50</button></div>
+            </div>
+            <div class="life" id="life-audience">
+              <div class="life-name">Publiczność <span class="life-st" id="ls-audience"></span></div>
+              <div class="life-body">
+                <div class="aud-meta"><span id="aud-timer" class="timer"></span> <span id="aud-votes" class="small muted"></span></div>
+                <div class="bars" id="aud-bars"></div>
+              </div>
+              <div class="life-btns">
+                <button type="button" class="btn btn--sm" data-act="audienceStart" id="aud-start">Start głosowania</button>
+                <button type="button" class="btn btn--sm" data-act="audienceClose">Zakończ</button>
+              </div>
+            </div>
+            <div class="life" id="life-phone">
+              <div class="life-name">Telefon <span class="life-st" id="ls-phone"></span></div>
+              <div class="life-body">
+                <select id="phone-friend" data-testid="phone-friend" aria-label="Do kogo dzwoni gracz"></select>
+                <div class="phone-info" id="phone-info"></div>
+              </div>
+              <div class="life-btns">
+                <button type="button" class="btn btn--sm" data-act="phoneStart" id="phone-call">Zadzwoń</button>
+                <button type="button" class="btn btn--sm btn--ghost" data-act="phoneStart" data-live="1" id="phone-live">Na żywo</button>
+                <button type="button" class="btn btn--sm" data-act="phoneEnd">Zakończ</button>
+              </div>
+            </div>
+          </div>
+        </div>
+
+        <div class="others">
+          <button type="button" class="btn btn--sm" data-act="walkAway">Gracz rezygnuje</button>
+          <button type="button" class="btn btn--sm" data-act="replaceQuestion">Wymień pytanie</button>
+          <button type="button" class="btn btn--sm" data-act="undo">↶ Cofnij</button>
+          <span class="keys-hint" id="keys-hint"><kbd>Spacja</kbd> następny krok · <kbd>1–4</kbd>/<kbd>A–D</kbd> zaznacz · <kbd>L</kbd> ostateczna · <kbd>O</kbd> odkryj · <kbd>Z</kbd> cofnij</span>
+        </div>
+      </div>
+
+      <aside class="q-side" id="q-side">
+        <div class="ladder h-ladder" id="h-ladder" aria-label="Drabinka"></div>
+        <div class="card win-card">
+          <div class="win-row"><span>Teraz zabiera</span><b class="money" id="w-current"></b></div>
+          <div class="win-row"><span>Po błędzie</span><b class="money" id="w-wrong"></b></div>
+          <div class="win-row"><span>Gra o</span><b class="money" id="w-for"></b></div>
+        </div>
+        <div class="card room-card">
+          <div class="room-row"><span class="label">Projektor</span><span id="room-screen"></span></div>
+          <div class="room-row"><span class="label">Tablet</span><span id="room-seat"></span></div>
+        </div>
+      </aside>
+    </section>
+
+    <!-- KONIEC RUNDY -->
+    <section class="view v-over hidden" id="v-over">
+      <div class="card over-card">
+        <div class="label" id="over-label">Koniec rundy</div>
+        <div class="over-name" id="over-name"></div>
+        <div class="over-amount money" id="over-amount"></div>
+        <p id="over-reason"></p>
+        <p class="muted" id="over-correct"></p>
+        <p class="q-note hidden" id="over-note"></p>
+        <div class="btn-row">
+          <button type="button" class="btn btn--big" data-act="startFff">Nowe eliminacje</button>
+          <button type="button" class="btn" data-act="assignPlayer">Wybierz gracza</button>
+          <button type="button" class="btn btn--ghost" data-act="toLobby">Do lobby</button>
+        </div>
+      </div>
+      <div class="card hist-card">
+        <h2 class="label">Historia gry</h2>
+        <ol class="hist" id="over-hist"></ol>
+      </div>
+    </section>
+
+    <!-- GRA ZAKOŃCZONA -->
+    <section class="view v-ended hidden" id="v-ended">
+      <div class="card msg-card">
+        <img src="/assets/logo.svg" alt="" width="320" height="60">
+        <h1>Gra zakończona</h1>
+        <p class="muted">Wyniki zostały zapisane. Możesz zamknąć tę kartę.</p>
+        <ol class="hist" id="ended-hist"></ol>
+      </div>
+    </section>
+  </main>
+
+  <!-- Okno potwierdzenia / wyboru -->
+  <div class="modal hidden" id="modal" role="dialog" aria-modal="true" aria-labelledby="modal-title">
+    <div class="modal-box card">
+      <h2 id="modal-title"></h2>
+      <p id="modal-text"></p>
+      <div id="modal-body"></div>
+      <div class="modal-actions">
+        <button type="button" class="btn btn--ghost" id="modal-no" data-testid="confirm-no">Anuluj</button>
+        <button type="button" class="btn btn--primary" id="modal-yes" data-testid="confirm-yes">OK</button>
+      </div>
+    </div>
+  </div>
+
+  <div class="toasts" id="toasts" aria-live="polite"></div>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/shared/client.js"></script>
+  <script src="/host/host.js"></script>
+</body>
+</html>
