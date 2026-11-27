@@ -808,6 +808,7 @@
     if (sentAns) range.value = String(conf);
     setText($('phone-conf-val'), conf + '%');
     show($('phone-timer'), !answered);
+    show($('phone-bar').parentNode, !answered);
     const sendBtn = $('phone-send');
     show(sendBtn, !answered);
     sendBtn.disabled = ui.phoneSending || !ui.phonePick;
