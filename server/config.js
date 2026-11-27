@@ -19,7 +19,8 @@ const config = {
   publicUrl: (process.env.PUBLIC_URL || `http://localhost:${port}`).replace(/\/+$/, ''),
   dataDir: path.resolve(root, process.env.DATA_DIR || 'data'),
   dbFile: process.env.DB_FILE || '', // pusty = <dataDir>/app.db; ':memory:' w testach
-  trustProxy: bool(process.env.TRUST_PROXY, true),
+  // Ufaj nagłówkom X-Forwarded-* tylko za reverse proxy (Caddy w compose.yml ustawia TRUST_PROXY=1).
+  trustProxy: bool(process.env.TRUST_PROXY, false),
   // Ciasteczko Secure tylko przez HTTPS (wykrywane z PUBLIC_URL).
   secureCookies: bool(process.env.SECURE_COOKIES, /^https:/i.test(process.env.PUBLIC_URL || '')),
   adminLogin: process.env.ADMIN_LOGIN || '',

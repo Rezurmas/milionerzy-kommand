@@ -26,6 +26,7 @@ const GAME_ERRORS = {
   NOT_FOUND: [404, 'Nie znaleziono gry.'],
   GAME_ENDED: [400, 'Gra jest już zakończona.'],
   BAD_INPUT: [400, 'Niepoprawne dane.'],
+  BAD_LADDER: [400, 'Niepoprawna drabinka kwot.'],
 };
 
 function gameError(res, e) {
@@ -230,7 +231,6 @@ module.exports = function (app, ctx) {
     if (typeof body.setId !== 'string' || !body.setId) return fail(res, 400, 'BAD_INPUT', 'Wybierz zestaw pytań.');
     const set = db.sets.get(body.setId);
     if (!set || set.ownerId !== req.user.id) return fail(res, 404, 'SET_NOT_FOUND', 'Nie znaleziono zestawu.');
-    if (set.lockedByGameId) return fail(res, 423, 'SET_LOCKED', GAME_ERRORS.SET_LOCKED[1]);
     const cfg = setformat.validateGameConfig({ ladder: body.ladder, settings: body.settings });
     if (!cfg.ok) return fail(res, 400, 'VALIDATION', 'Popraw drabinkę lub ustawienia gry.', { errors: cfg.errors });
     const size = setformat.playable(set.data, cfg.ladder.length);

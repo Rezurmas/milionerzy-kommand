@@ -77,6 +77,6 @@ PUBLIC_URL=http://192.168.1.23:3000 ADMIN_LOGIN=admin ADMIN_PASSWORD=haslo npm s
 | `DATA_DIR` | `./data` | katalog bazy i kopii |
 | `ADMIN_LOGIN`, `ADMIN_PASSWORD` | – | konto zakładane przy starcie, jeśli nie istnieje |
 | `SECURE_COOKIES` | wg `PUBLIC_URL` | ciasteczko tylko przez HTTPS |
-| `TRUST_PROXY` | `1` | adres IP klienta z nagłówków Caddy (limity prób) |
+| `TRUST_PROXY` | `0` (w `compose.yml`: `1`) | ufaj nagłówkom proxy (Caddy) przy ustalaniu IP klienta do limitów prób; bez proxy zostaw `0` |
 | `SESSION_DAYS` | `14` | ważność logowania organizatora |
 | `GAME_IDLE_HOURS` | `12` | po tylu godzinach bezczynności gra kończy się sama |

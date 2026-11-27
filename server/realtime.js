@@ -63,7 +63,8 @@ module.exports = function attachRealtime(io, ctx) {
   function ipOf(socket) {
     if (config.trustProxy) {
       const xff = socket.handshake.headers['x-forwarded-for'];
-      if (xff) return String(xff).split(',')[0].trim();
+      // Ostatni wpis dopisuje nasz reverse proxy (Caddy); wcześniejsze może podrobić klient.
+      if (xff) { const parts = String(xff).split(',').map((x) => x.trim()).filter(Boolean); if (parts.length) return parts[parts.length - 1]; }
     }
     return socket.handshake.address || 'unknown';
   }

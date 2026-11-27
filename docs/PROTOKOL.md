@@ -285,3 +285,27 @@ Fazy: `PAIRING` (tylko niesparowane urządzenie), `LOBBY`, `FFF_QUESTION`, `FFF_
 - `/socket.io/socket.io.js` – klient Socket.IO serwowany przez serwer.
 
 Adresy stron: `/play`, `/screen`, `/seat`, `/host?t=…`, `/admin`. `/` przekierowuje na `/play`.
+
+## 8. Doprecyzowania po implementacji silnika (E1) – obowiązują ekrany
+
+- `fx lifelineRequest` ma pole **`lifeline`** (nie `type`, bo `type` to typ efektu). `proposal` i `lifelineRequest` dostają tylko host i tablet.
+- `fx answerShown` przy `showAllAnswers`: jeden efekt `{ letter: 'D', letters: [nowo pokazane] }`.
+- `fx winner { name, playerId }` przy wejściu w `INTRO_PLAYER` (po `confirmWinner` i `assignPlayer`).
+- **Telefon:** `ringing` → `answered` (odpowiedź przyjaciela; licznik stoi, koło `used`) → `done` przy następnej akcji pytania (`select`, `acceptProposal`, `lock`, `fifty`, `audienceStart`, `phoneStart`) albo `phoneEnd`. `ringing` → `done` po `deadline` albo `phoneEnd`. Koło `active` tylko w `ringing`. `answer` widoczne także w `done`. Przyjaciel musi być połączony (`NOT_CONNECTED`).
+- **Publiczność:** `eligible` = połączeni gracze poza fotelem + ci, co już zagłosowali. Zamyka się sama po `deadline` albo gdy wszyscy połączeni zagłosowali. Nie da się głosować na literę usuniętą przez 50:50.
+- Koła się nie nakładają: podczas głosowania/dzwonienia inne koło lub `lock` → `LIFELINE_ACTIVE`.
+- **Rezygnacja:** `round.result = { ok: null, correct, note? }` (`note` tylko host).
+- Tablet: `seat:propose` dopiero gdy pokazane są 4 odpowiedzi; `seat:lifeline` w `Q_SHOWN`, `Q_ANSWERS`, `Q_SELECTED`.
+- **Eliminacje:** przed zamknięciem brak klucza `fff.correct`, `results: null`, `winnerId: null`, `tie: false`. `correct` i `results` widoczne w `FFF_RESULTS` i `INTRO_PLAYER`. Wykluczeni (już grali / rozłączeni) nie występują w `results`. Odpowiedź przyjmowana do `fffSeconds` (skorygowany czas), licznik zamyka 500 ms później.
+- Dołączanie `play`: nieznany token + imię → nowy uczestnik; token wyrzuconego → `BAD_TOKEN` „Prowadzący usunął Cię z gry.”; zakończona gra → `BAD_PIN`; max 300 → `FULL`. Limit liczy tylko nieudane próby.
+- `devices.screen/seat` = sparowane **i** połączone. `players` dla projektora: `{ id, name, connected }` w `LOBBY` i fazach eliminacji. `playerCount` liczy też rozłączonych. W `ENDED` `round` i `fff` = `null`.
+- Ack: `time:ping` → `{ ok, t, server }`; `pair` → `{ ok, role }`.
+
+## 9. Znaczniki do testów automatycznych (`data-testid`) – obowiązkowe
+
+| Ekran | `data-testid` |
+|---|---|
+| `/screen` | `pair-code` (sam tekst kodu), `start-show` (przycisk „Pełny ekran i dźwięk”), `scene` (kontener sceny z atrybutem `data-phase` = bieżąca faza) |
+| `/seat` | `pair-code`, `seat-answer-A`…`D`, `seat-lifeline-fifty` / `-audience` / `-phone`, `scene` z `data-phase` |
+| `/host` | `pair-input`, `pair-btn`, `act-<type>` na przycisku każdej akcji z tabeli 4.5 (np. `act-showQuestion`, `act-select-B`, `act-lock`, `act-reveal`, `act-next`), `scene` z `data-phase` |
+| `/play` | `pin-input`, `name-input`, `join-btn`, `fff-A`…`D`, `fff-send`, `vote-A`…`D`, `phone-A`…`D`, `phone-confidence`, `phone-send`, `scene` z `data-phase` |
