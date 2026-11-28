@@ -106,9 +106,9 @@
     out.rows = Array.from(container.children);
     return out;
   }
-  function fitAnswers(ans, max, min) {
+  function fitAnswers(ans, max, min, padV) {
     let size = max;
-    LETTERS.forEach((L) => { if (ans[L].text.textContent) size = Math.min(size, fitText(ans[L].text, ans[L].inner, max, min, 10)); });
+    LETTERS.forEach((L) => { if (ans[L].text.textContent) size = Math.min(size, fitText(ans[L].text, ans[L].inner, max, min, padV || 10)); });
     LETTERS.forEach((L) => { ans[L].text.style.fontSize = size + 'px'; });
   }
   function clearTransient(ans) {
@@ -155,10 +155,23 @@
     const best = history.reduce((m, h) => Math.max(m, h.amount || 0), 0);
     history.forEach((h) => {
       const li = el('li', best > 0 && h.amount === best ? 'top' : '');
-      li.append(el('span', 'b-name', h.name), el('span', 'b-why', h.reason === 'win' ? 'milion!' : h.reason === 'walkAway' ? 'rezygnacja' : 'błąd'), el('span', 'b-amt', money(h.amount)));
+      li.append(el('span', 'b-name', h.name), el('span', 'b-why', h.reason === 'win' ? 'milion!' : h.reason === 'walkAway' ? 'rezygnacja' : ''), el('span', 'b-amt', money(h.amount)));
       list.appendChild(li);
     });
     if (wrap) tog(list, 'two', history.length > 8);
+  }
+
+  function renderLb(list, lb, max) {
+    const rows = (lb || []).slice(0, max);
+    const key = JSON.stringify(rows);
+    if (list._key === key) return;
+    list._key = key;
+    list.textContent = '';
+    rows.forEach((x, i) => {
+      const li = el('li', i === 0 ? 'top' : '');
+      li.append(el('span', 'b-pos', (i + 1) + '.'), el('span', 'b-name', x.name), el('span', 'b-why', x.hits + ' ' + plural(x.hits, 'trafienie', 'trafienia', 'trafień')), el('span', 'b-amt', x.points + ' pkt'));
+      list.appendChild(li);
+    });
   }
 
   function renderLobby(s, prev) {
@@ -192,15 +205,24 @@
         chips.set(p.id, c);
         if (!snap && prev) c.classList.add('pop');
       }
-      setText(c, p.name);
-      tog(c, 'off', !p.connected);
+      const ck = p.name + '|' + !!p.noDevice;
+      if (c._k !== ck) {
+        c._k = ck;
+        c.textContent = '';
+        c.appendChild(document.createTextNode(p.name));
+        if (p.noDevice) c.appendChild(el('small', 'nodev', 'bez telefonu'));
+      }
+      tog(c, 'off', !p.connected && !p.noDevice);
       if (c !== ref) names.insertBefore(c, ref); else ref = ref.nextSibling;
     });
     for (const [id, c] of chips) if (!seen.has(id)) { c.remove(); chips.delete(id); }
 
     const hist = s.history || [];
     tog($('lobbyBoard'), 'hidden', hist.length === 0);
-    if (hist.length) renderBoard($('lobbyBoardList'), hist.slice(-9));
+    if (hist.length) renderBoard($('lobbyBoardList'), hist.slice(-5));
+    const lb = s.leaderboard || [];
+    tog($('lobbyLb'), 'hidden', !lb.length);
+    if (lb.length) renderLb($('lobbyLbList'), lb, 5);
   }
 
   // ---------- FFF_QUESTION ----------
@@ -230,69 +252,122 @@
   }
 
   // ---------- FFF_RESULTS ----------
-  function renderFffResults(s, enter) {
+  function fffBanner(f, results) {
+    const win = results.find((r) => r.playerId === f.winnerId);
+    if (f.tie) return { text: 'Remis! O zwycięzcy zdecyduje losowanie', tie: true };
+    if (win) return { text: 'Najszybciej: ' + win.name + ' – ' + secs(win.timeMs), tie: false };
+    return { text: 'Nikt nie odpowiedział poprawnie', tie: false };
+  }
+  function markFffRows(f) {
+    const cands = new Set(f.tie ? f.tieCandidates || [] : []);
+    ($('frTable')._rows || []).forEach((row) => {
+      const id = row.dataset.id;
+      tog(row, 'tie', cands.has(id));
+      tog(row, 'win', !f.tie && id === f.winnerId);
+    });
+  }
+
+  function renderFffResults(s, prev, enter) {
     const f = s.fff;
     if (!f) return;
     const results = f.results || [];
-    const key = JSON.stringify([f.text, f.correct, results, f.winnerId, f.tie]);
+    const key = JSON.stringify([f.text, f.correct, results.map((r) => [r.playerId, r.name, r.timeMs, r.ok])]);
     const slotsBox = $('frSlots');
     const table = $('frTable');
-    if (slotsBox._key === key && !enter) return;
-    slotsBox._key = key;
-    fffSeq.cancel();
-
-    // poprawna odpowiedź / kolejność
-    const order = Array.isArray(f.correct) ? f.correct : (f.correct ? [f.correct] : []);
-    setText($('frOrderLbl'), Array.isArray(f.correct) ? 'Poprawna kolejność' : 'Poprawna odpowiedź');
-    slotsBox.textContent = '';
-    const slots = order.map((L, i) => {
-      const root = el('div', 'lz fr-slot');
-      const inner = el('div', 'lz-in');
-      inner.append(el('span', 'pos', Array.isArray(f.correct) ? (i + 1) + '.' : '✓'), el('span', 'lz-letter', L + ':'), el('span', 'lz-text', f.answers[L]));
-      root.appendChild(inner);
-      slotsBox.appendChild(root);
-      return root;
-    });
-    slots.forEach((sl) => { const t = sl.querySelector('.lz-text'); fitText(t, sl.firstChild, 36, 22, 10); });
-
-    // tabela wyników: 10 najlepszych
-    const MAX = 10;
-    const shown = results.slice(0, MAX);
-    const best = results.length && results[0].ok ? results[0].timeMs : null;
-    table.textContent = '';
-    const rows = shown.map((r, i) => {
-      const tie = f.tie && r.ok && best != null && r.timeMs - best <= 100;
-      const row = el('div', 'fr-row ' + (r.ok ? 'ok' : 'bad') + (tie ? ' tie' : '') + (r.playerId === f.winnerId && !f.tie ? ' win' : ''));
-      row.append(el('span', 'r-pos', (i + 1) + '.'), el('span', 'r-name', r.name), el('span', 'r-time', secs(r.timeMs)), el('span', 'r-ok', r.ok ? '✓' : '✗'));
-      table.appendChild(row);
-      return row;
-    });
-    if (!results.length) table.appendChild(el('div', 'fr-empty', 'Nikt nie odpowiedział.'));
-    const more = results.length - shown.length;
-    setText($('frMore'), more > 0 ? '…i jeszcze ' + more + ' ' + plural(more, 'osoba', 'osoby', 'osób') : '');
-
     const banner = $('frBanner');
-    banner.classList.remove('shown', 'tie');
-    $('frMore').classList.remove('shown');
-    const win = results.find((r) => r.playerId === f.winnerId);
-    if (f.tie) { setText(banner, 'Remis! O zwycięzcy zdecyduje prowadzący'); banner.classList.add('tie'); }
-    else if (win) setText(banner, 'Najszybciej: ' + win.name + ' – ' + secs(win.timeMs));
-    else setText(banner, 'Nikt nie odpowiedział poprawnie');
+    const pf = prev && prev.phase === 'FFF_RESULTS' ? prev.fff : null;
+    const drawn = !snap && pf && pf.tie && !f.tie && f.winnerId;
 
-    // odsłanianie: kolejność po literze, potem wyniki od najwolniejszego
-    let t = 500;
-    slots.forEach((sl) => { fffSeq.at(t, () => { sl.classList.add('shown', 'lz--correct', 'pop'); sfx('answerIn'); }); t += 550; });
-    t += 400;
-    for (let i = rows.length - 1; i >= 1; i--) {
-      const row = rows[i];
-      fffSeq.at(t, () => { row.classList.add('shown'); sfx('tick'); });
-      t += 300;
+    if (slotsBox._key !== key || enter) {
+      const instant = !enter;   // zmiana treści bez wejścia w scenę – bez sekwencji od nowa
+      slotsBox._key = key;
+      fffSeq.cancel();
+
+      // poprawna odpowiedź / kolejność
+      const order = Array.isArray(f.correct) ? f.correct : (f.correct ? [f.correct] : []);
+      setText($('frOrderLbl'), Array.isArray(f.correct) ? 'Poprawna kolejność' : 'Poprawna odpowiedź');
+      slotsBox.textContent = '';
+      const slots = order.map((L, i) => {
+        const root = el('div', 'lz fr-slot');
+        const inner = el('div', 'lz-in');
+        inner.append(el('span', 'pos', Array.isArray(f.correct) ? (i + 1) + '.' : '✓'), el('span', 'lz-letter', L + ':'), el('span', 'lz-text', f.answers[L]));
+        root.appendChild(inner);
+        slotsBox.appendChild(root);
+        return root;
+      });
+      slots.forEach((sl) => { const t = sl.querySelector('.lz-text'); fitText(t, sl.firstChild, 36, 22, 10); });
+
+      // tabela wyników: 10 najlepszych
+      const shown = results.slice(0, 10);
+      table.textContent = '';
+      const rows = shown.map((r, i) => {
+        const row = el('div', 'fr-row ' + (r.ok ? 'ok' : 'bad'));
+        row.dataset.id = r.playerId;
+        row.append(el('span', 'r-pos', (i + 1) + '.'), el('span', 'r-name', r.name), el('span', 'r-time', secs(r.timeMs)), el('span', 'r-ok', r.ok ? '✓' : '✗'));
+        table.appendChild(row);
+        return row;
+      });
+      table._rows = rows;
+      if (!results.length) table.appendChild(el('div', 'fr-empty', 'Nikt nie odpowiedział.'));
+      const more = results.length - shown.length;
+      setText($('frMore'), more > 0 ? '…i jeszcze ' + more + ' ' + plural(more, 'osoba', 'osoby', 'osób') : '');
+      markFffRows(f);
+
+      banner.classList.remove('shown', 'tie', 'roll');
+      $('frMore').classList.remove('shown');
+      const b = fffBanner(f, results);
+      setText(banner, b.text);
+      tog(banner, 'tie', b.tie);
+
+      // plan: kolejność po literze, potem wyniki od najwolniejszego, zwycięzca najpóźniej w fff.revealAt
+      const plan = [];
+      let t = 500;
+      slots.forEach((sl) => { plan.push([t, () => { sl.classList.add('shown', 'lz--correct', 'pop'); sfx('answerIn'); }]); t += 550; });
+      t += 400;
+      for (let i = rows.length - 1; i >= 1; i--) { const row = rows[i]; plan.push([t, () => { row.classList.add('shown'); sfx('tick'); }]); t += 300; }
+      if (rows.length) {
+        t += 700;
+        plan.push([t, () => { rows[0].classList.add('shown'); sfx(rows[0].classList.contains('win') || f.tie ? 'fffReveal' : 'tick'); }]);
+      }
+      plan.push([t + 400, () => { banner.classList.add('shown'); $('frMore').classList.add('shown'); }]);
+      const avail = f.revealAt ? f.revealAt - Milion.now() - 250 : Infinity;
+      const k = instant ? 0 : (t > avail ? Math.max(0.25, avail / t) : 1);
+      plan.forEach(([ms, fn]) => fffSeq.at(Math.round(ms * k), fn));
+    } else if (!drawn) {
+      markFffRows(f);
+      const b = fffBanner(f, results);
+      setText(banner, b.text);
+      tog(banner, 'tie', b.tie);
     }
-    if (rows.length) {
-      t += 700;
-      fffSeq.at(t, () => { rows[0].classList.add('shown'); sfx(rows[0].classList.contains('win') || f.tie ? 'fffReveal' : 'tick'); });
+
+    if (drawn) roulette(pf.tieCandidates || [], results, f);
+  }
+
+  // Losowanie przy remisie: imiona kandydatów przewijają się i zwalniają, stop na zwycięzcy.
+  function roulette(cands, results, f) {
+    const banner = $('frBanner');
+    const nameOf = (id) => { const r = results.find((x) => x.playerId === id); return r ? r.name : ''; };
+    const names = cands.map(nameOf).filter(Boolean);
+    const winName = nameOf(f.winnerId);
+    fffSeq.cancel();
+    ($('frTable')._rows || []).forEach((r) => r.classList.add('shown'));
+    banner.classList.add('shown', 'roll');
+    banner.classList.remove('tie');
+    let t = 0;
+    let step = 70;
+    let i = 0;
+    while (names.length > 1 && t < 2400) {
+      const n = names[i % names.length];
+      fffSeq.at(t, () => { setText(banner, 'Losowanie: ' + n); sfx('tick'); });
+      t += step; step *= 1.13; i++;
     }
-    fffSeq.at(t + 400, () => { banner.classList.add('shown'); $('frMore').classList.add('shown'); });
+    fffSeq.at(t, () => {
+      banner.classList.remove('roll');
+      setText(banner, 'Wylosowano: ' + winName);
+      replay(banner, 'drawn');
+      markFffRows(f);
+      sfx('fffReveal');
+    });
   }
 
   // ---------- Drabinka ----------
@@ -314,20 +389,32 @@
     });
   }
 
-  function applyLadder(idx, kind) {
+  let ladderCur = { idx: -1, kind: '' };
+  let ladderT = 0;
+  function stepClasses(idx, kind) {
     ladderSteps.forEach((st, i) => {
       const n = i + 1;
       tog(st, 'is-passed', n < idx);
-      tog(st, 'is-current', n === idx && (kind === 'cur'));
+      tog(st, 'is-current', n === idx && kind === 'cur');
       tog(st, 'is-won', n === idx && kind !== 'cur');
     });
+    ['m-cur', 'm-ok', 'm-bad', 'm-won'].forEach((c) => tog(marker, c, c === 'm-' + kind));
+  }
+  // Znacznik jedzie w starym kolorze; szczeble i kolor przełączamy po dojechaniu (900 ms).
+  function applyLadder(idx, kind) {
+    clearTimeout(ladderT);
+    const moving = !snap && !mqReduce.matches && ladderCur.idx > 0 && idx > 0 && idx !== ladderCur.idx;
     tog(marker, 'hide', !idx);
     if (idx) {
       const st = ladderSteps[idx - 1];
       marker.style.setProperty('--y', st.offsetTop + 'px');
       marker.style.height = st.offsetHeight + 'px';
     }
-    ['m-cur', 'm-ok', 'm-bad', 'm-won'].forEach((c) => tog(marker, c, c === 'm-' + kind));
+    if (moving) {
+      ladderSteps.forEach((st) => st.classList.remove('is-current', 'is-won'));
+      ladderT = setTimeout(() => stepClasses(idx, kind), 900);
+    } else stepClasses(idx, kind);
+    ladderCur = { idx, kind };
   }
 
   function ladderTarget(s) {
@@ -387,20 +474,38 @@
   }
 
   // ---------- Publiczność ----------
-  const audCols = {};
-  (function buildAud() {
-    const box = $('audBars');
+  function makeBars(box) {
+    const cols = {};
     LETTERS.forEach((L) => {
       const col = el('div', 'aud-col');
       const pct = el('div', 'aud-pct', '');
       const track = el('div', 'aud-track');
       const bar = el('div', 'aud-bar');
       track.appendChild(bar);
-      col.append(pct, track, el('div', 'aud-let', L));
+      col.append(el('div', 'aud-let', L), track, pct);
       box.appendChild(col);
-      audCols[L] = { col, pct, bar };
+      cols[L] = { col, pct, bar };
     });
-  })();
+    return cols;
+  }
+  const audCols = makeBars($('audBars'));
+  const tipCols = makeBars($('tipBars'));
+
+  // Głos sali: rozkład typów publiczności (od blokady), to nie jest poprawna odpowiedź.
+  function renderTips(t, q) {
+    const removed = q ? q.removed || [] : [];
+    const pc = t.percent || {};
+    const max = Math.max(...LETTERS.map((L) => pc[L] || 0));
+    LETTERS.forEach((L) => {
+      const c = tipCols[L];
+      const v = pc[L] || 0;
+      setText(c.pct, v + '%');
+      c.bar.style.width = v + '%';
+      tog(c.col, 'gone', removed.includes(L));
+      tog(c.col, 'top', max > 0 && v === max);
+    });
+    setText($('tipsSub'), t.count + ' ' + plural(t.count, 'typ', 'typy', 'typów') + ' publiczności');
+  }
 
   function renderAudience(a, q) {
     const removed = q ? q.removed || [] : [];
@@ -411,7 +516,7 @@
       const c = audCols[L];
       const v = pc ? pc[L] || 0 : 0;
       setText(c.pct, pc ? v + '%' : '?');
-      c.bar.style.height = v + '%';
+      c.bar.style.width = v + '%';
       tog(c.col, 'gone', removed.includes(L));
       tog(c.col, 'top', closed && max > 0 && v === max);
     });
@@ -473,7 +578,7 @@
     const c = cv.getContext('2d');
     const colors = ['#F2B544', '#FFE7A8', '#E9D29A', '#C98A1A', '#1A2F8C', '#0B1650', '#8FA6E0', '#2A47C0'];
     const parts = [];
-    for (let i = 0; i < 320; i++) {
+    for (let i = 0; i < 180; i++) {
       parts.push({
         x: Math.random() * 1920, y: -20 - Math.random() * 1100,
         vx: -1.5 + Math.random() * 3, vy: 3 + Math.random() * 5,
@@ -488,31 +593,31 @@
     const frame = (t) => {
       const el2 = t - t0;
       c.clearRect(0, 0, 1920, 1080);
-      if (el2 > DUR) return;
+      if (el2 > DUR) { confRaf = 0; return; }
       c.globalAlpha = el2 > DUR - 1000 ? Math.max(0, (DUR - el2) / 1000) : 1;
       parts.forEach((p) => {
         p.x += p.vx + Math.sin(p.sway + el2 / 400) * 0.8;
         p.y += p.vy;
         p.r += p.vr;
         if (p.y > 1100 && el2 < DUR - 1800) { p.y = -20; p.x = Math.random() * 1920; }
-        c.save();
-        c.translate(p.x, p.y);
-        c.rotate(p.r);
-        c.scale(1, Math.abs(Math.cos(p.r * 1.7)) * 0.8 + 0.2);
+        const co = Math.cos(p.r);
+        const si = Math.sin(p.r);
+        const sy = Math.abs(Math.cos(p.r * 1.7)) * 0.8 + 0.2;
+        c.setTransform(co, si, -si * sy, co * sy, p.x, p.y);
         c.fillStyle = p.col;
         c.fillRect(-p.w / 2, -p.h / 2, p.w, p.h);
-        c.restore();
       });
+      c.setTransform(1, 0, 0, 1, 0, 0);
       confRaf = requestAnimationFrame(frame);
     };
     confRaf = requestAnimationFrame(frame);
   }
-  function stopConfetti() { cancelAnimationFrame(confRaf); const cv = $('confetti'); cv.getContext('2d').clearRect(0, 0, 1920, 1080); }
+  function stopConfetti() { if (!confRaf) return; cancelAnimationFrame(confRaf); confRaf = 0; const c = $('confetti').getContext('2d'); c.setTransform(1, 0, 0, 1, 0, 0); c.clearRect(0, 0, 1920, 1080); }
 
   // ---------- GRA ----------
   const L_GAME = $('L-game');
 
-  function renderGame(s, prev, enterLayer) {
+  function renderGame(s, prev) {
     const r = s.round;
     if (!r) return;
     const ph = s.phase;
@@ -543,9 +648,12 @@
     if (ph === 'INTRO_PLAYER') {
       setText($('introName'), r.player ? r.player.name : '');
       fitLine($('introName'), 168, 72);
+      const lb = s.leaderboard || [];
+      if (lb.length) renderLb($('introLbList'), lb, 3);
       if (enter) {
         replay(intro, 'play');
         if (!pr) replay($('gSide'), 'slide-in');
+        if (lb.length) replay($('introLb'), 'play'); else $('introLb').classList.remove('play');
       }
     }
     const ready = $('readyCard');
@@ -567,29 +675,53 @@
     if (isEnd && r.final) {
       setText($('finalName'), r.player ? r.player.name : '');
       const amt = $('finalAmt');
-      if (amt._key !== ph + r.final.amount || enter) {
-        amt._key = ph + r.final.amount;
-        countUp(amt, r.final.amount, enter ? 500 : 0, ph === 'WIN' ? 2200 : 1300);
+      const zero = !r.final.amount;
+      setText($('finalWins'), zero ? 'kończy grę na' : 'wygrywa');
+      if (amt._key !== ph + r.final.amount + L || enter) {
+        amt._key = ph + r.final.amount + L;
+        cancelAnimationFrame(countRaf);
+        if (zero) setText(amt, 'pytaniu ' + L);
+        else countUp(amt, r.final.amount, enter ? 500 : 0, ph === 'WIN' ? 2200 : 1300);
       }
+      tog(amt, 'small', zero);
+      const lb = s.leaderboard || [];
+      tog($('finalLb'), 'hidden', !lb.length);
+      if (lb.length) renderLb($('finalLbList'), lb, 5);
       let why = '';
       if (r.final.reason === 'win') why = 'Wszystkie pytania z poprawną odpowiedzią!';
       else if (r.final.reason === 'walkAway') {
         why = 'Rezygnacja';
         const c = r.result && r.result.correct;
         if (c) why += ' · poprawna odpowiedź: ' + c + (q && q.answers[c] ? ': ' + q.answers[c] : '');
-      } else why = 'Błędna odpowiedź' + (r.final.amount > 0 ? ' · zostaje kwota gwarantowana' : '');
+      } else why = r.final.amount > 0 ? 'Błędna odpowiedź · zostaje kwota gwarantowana' : 'Brawa za odwagę!';
       setText($('finalReason'), why);
       if (enter) replay(fin, 'play');
       if (enter && ph === 'WIN') confetti();
     }
-    if (ph !== 'WIN') stopConfetti();
+
+    // nakładki kół: tylko do blokady; od blokady miejsce dla „głosu sali”
+    const showOv = ['Q_SHOWN', 'Q_ANSWERS', 'Q_SELECTED'].includes(ph) && hasQ;
+    const aud = r.audience;
+    const phone = r.phone;
+    const audOn = showOv && !!aud;
+    const phoneOn = showOv && !!phone && (phone.status !== 'done' || !!(phone.answer && phone.answer.letter));
+    const tips = r.tips;
+    const tipsOn = hasQ && ['Q_LOCKED', 'Q_REVEAL'].includes(ph) && !!(tips && tips.percent && tips.count > 0);
+    const img = q && q.image && /^(https?:\/\/|\/)/.test(q.image) ? q.image : null;
+    const imgOn = !!img && ((showOv && !audOn && !phoneOn) || (ph === 'Q_REVEAL' && !tipsOn));
 
     // pytanie
     const qText = $('gQText');
     const sameQ = !!(q && pq && pq.text === q.text && pr.level === r.level);
     if (q) {
       setText(qText, q.text);
-      fitText(qText, qText.parentNode, 52, 26, 28);
+      // długie pytanie bez nakładek: wyższe pola zamiast małego fontu
+      L_GAME.classList.remove('q-long');
+      let qSize = fitText(qText, qText.parentNode, 52, 30, 28);
+      if (hasQ && qSize < 40 && !audOn && !phoneOn && !imgOn) {
+        L_GAME.classList.add('q-long');
+        qSize = fitText(qText, qText.parentNode, 52, 30, 28);
+      }
       const res = r.result;
       const removed = q.removed || [];
       const entering = !snap && hasQ && (!sameQ || !(prev && Q_PHASES.includes(prev.phase)) && !(prev && prev.phase === 'GAME_OVER'));
@@ -633,9 +765,10 @@
         }
       });
       void entering;
-      fitAnswers(gAns, 40, 22);
+      fitAnswers(gAns, 40, 26, 24);
     } else {
       // brak pytania (Q_READY) – pola odpowiedzi czekają ukryte, bez stanów poprzedniego pytania
+      L_GAME.classList.remove('q-long');
       LETTERS.forEach((Lt) => {
         const a = gAns[Lt];
         a.root.classList.add('is-hidden');
@@ -643,21 +776,23 @@
       });
     }
 
-    // nakładki kół
-    const showOv = Q_ACTIVE.includes(ph) && !s.revealing && hasQ;
-    const aud = r.audience;
-    const phone = r.phone;
-    const audOn = showOv && !!aud;
-    const phoneOn = showOv && !!phone && (phone.status !== 'done' || !!(phone.answer && phone.answer.letter));
     tog($('ovAud'), 'on', audOn);
+    tog($('ovTips'), 'on', tipsOn);
+    if (tipsOn) renderTips(tips, q);
     tog($('ovPhone'), 'on', phoneOn);
     tog($('gOver'), 'both', audOn && phoneOn);
     if (aud) renderAudience(aud, q);
     if (phone) renderPhone(phone, prev);
     else if (window.Sfx) Sfx.stop('phoneRing');
-    const img = q && q.image && /^(https?:\/\/|\/)/.test(q.image) ? q.image : null;
-    tog($('qImageBox'), 'hidden', !(img && showOv && !audOn && !phoneOn) && !(img && ph === 'Q_REVEAL'));
+    tog($('qImageBox'), 'hidden', !imgOn);
     if (img && $('qImage').getAttribute('src') !== img) $('qImage').setAttribute('src', img);
+
+    const chip = $('gTips');
+    const chipOn = !!tips && hasQ && ['Q_SHOWN', 'Q_ANSWERS', 'Q_SELECTED'].includes(ph) && (tips.open || tips.count > 0) && tips.eligible > 0;
+    tog(chip, 'hidden', !chipOn);
+    tog(chip, 'open', chipOn && tips.open);
+    if (chipOn) setText(chip, tips.open ? 'Sala typuje: ' + tips.count + ' z ' + tips.eligible : 'Typy sali: ' + tips.count + ' · zamknięte');
+    if (ph !== 'Q_REVEAL') $('safeBanner').classList.remove('show');
 
     renderLifelines(s, prev);
     renderLadder(s, prev && GAME_PHASES.includes(prev.phase) ? prev : null);
@@ -666,14 +801,49 @@
     if (window.Sfx) {
       if (Q_ACTIVE.includes(ph) && !s.revealing) Sfx.bed(L); else Sfx.stopBed();
     }
-    void enterLayer;
   }
 
   // ---------- ENDED ----------
   function renderEnded(s) {
-    const hist = s.history || [];
+    const hist = (s.history || []).slice().sort((a, b) => (b.amount || 0) - (a.amount || 0));
     tog($('endBoard'), 'hidden', !hist.length);
-    if (hist.length) renderBoard($('endBoardList'), hist.slice(-16), true);
+    if (hist.length) renderBoard($('endBoardList'), hist.slice(0, 10), false);
+    const lb = s.leaderboard || [];
+    tog($('endPodium'), 'hidden', !lb.length);
+    const pod = $('podium');
+    const key = JSON.stringify(lb);
+    if (pod._key !== key) {
+      pod._key = key;
+      pod.textContent = '';
+      [1, 0, 2].forEach((i) => {
+        const x = lb[i];
+        if (!x) return;
+        const col = el('div', 'pod pod-' + (i + 1));
+        col.append(el('div', 'pod-name', x.name), el('div', 'pod-pts', x.points + ' pkt'), el('div', 'pod-block', String(i + 1)));
+        pod.appendChild(col);
+      });
+      renderLb($('endLbRest'), lb.slice(3), 7);
+      $('endLbRest').querySelectorAll('.b-pos').forEach((e, i) => setText(e, (i + 4) + '.'));
+    }
+  }
+
+  // Plansza zasad (prowadzący: „Pokaż zasady”)
+  function renderRules(s) {
+    const on = !!s.showRules && s.phase !== 'PAIRING';
+    tog($('rules'), 'on', on);
+    if (!on || !s.game) return;
+    const g = s.game;
+    let addr = g.joinUrl || '';
+    try { const u = new URL(g.joinUrl); addr = (u.host + u.pathname).replace(/\/$/, ''); } catch (e) { /* zostaje */ }
+    setText($('rJoin'), addr);
+    setText($('rPin'), g.pin);
+    const N = g.ladder.length;
+    setText($('rLadder'), N + ' pytań, ostatnie za ' + money(g.ladder[N - 1].amount) + '.');
+    const safe = g.ladder.filter((x) => x.safe).map((x) => money(x.amount));
+    setText($('rSafe'), safe.length ? 'Kwoty gwarantowane ★ ' + safe.join(' i ') + ' – tych już nie stracisz.' : 'Po błędzie gra się kończy.');
+    const names = { fifty: '50:50', audience: 'pytanie do publiczności', phone: 'telefon do przyjaciela' };
+    const ll = (g.lifelines || []).map((x) => names[x]).filter(Boolean);
+    setText($('rLifelines'), ll.length ? ll.join(', ') + ' – każde koło raz.' : 'W tej grze bez kół ratunkowych.');
   }
 
   // ---------- Główny render ----------
@@ -682,17 +852,18 @@
     stage.dataset.phase = ph;
     const layer = LAYER_OF[ph] || (GAME_PHASES.includes(ph) ? 'L-game' : 'L-pairing');
     const prevLayer = prev ? (LAYER_OF[prev.phase] || (GAME_PHASES.includes(prev.phase) ? 'L-game' : 'L-pairing')) : null;
-    const enterLayer = !snap && prevLayer !== layer;
-    if (prevLayer !== layer) { fffSeq.cancel(); gameSeq.cancel(); ladderHold = null; }
+    if (prevLayer !== layer) { fffSeq.cancel(); gameSeq.cancel(); ladderHold = null; clearSfxTimers(); }
     showLayer(layer);
+    if (ph !== 'WIN') stopConfetti();
+    renderRules(s);
 
     if (s.game && window.Sfx) Sfx.setEnabled(s.game.settings ? s.game.settings.sounds !== false : true);
 
     if (ph === 'PAIRING') renderPairing(s.pairCode || pairCode);
     else if (ph === 'LOBBY') renderLobby(s, prev && prev.phase === 'LOBBY' ? prev : (snap ? null : prev));
     else if (ph === 'FFF_QUESTION') renderFff(s, prev, !snap && (!prev || prev.phase !== 'FFF_QUESTION'));
-    else if (ph === 'FFF_RESULTS') renderFffResults(s, !snap && (!prev || prev.phase !== 'FFF_RESULTS'));
-    else if (GAME_PHASES.includes(ph)) renderGame(s, prev, enterLayer);
+    else if (ph === 'FFF_RESULTS') renderFffResults(s, prev, !snap && (!prev || prev.phase !== 'FFF_RESULTS'));
+    else if (GAME_PHASES.includes(ph)) renderGame(s, prev);
     else if (ph === 'ENDED') renderEnded(s);
 
     if (ph === 'FFF_QUESTION') { if (window.Sfx) Sfx.bed(3); }
@@ -754,7 +925,16 @@
 
   // ---------- Dźwięki z efektów serwera ----------
   let lastJoinSfx = 0;
+  let sfxTimers = [];
+  function clearSfxTimers() { sfxTimers.forEach(clearTimeout); sfxTimers = []; }
+  function showSafe(amount) {
+    const b = $('safeBanner');
+    setText($('safeAmt'), money(amount));
+    replay(b, 'show');
+    gameSeq.at(mqReduce.matches ? 0 : 1300, () => { if (window.Sfx) Sfx.play('safe'); });
+  }
   function onFx(fx) {
+    if (fx && fx.type === 'safeReached') { showSafe(fx.amount); return; }
     if (!fx || !window.Sfx) return;
     const st = S && S.game && S.game.settings ? S.game.settings : {};
     switch (fx.type) {
@@ -765,13 +945,21 @@
       case 'questionShown': Sfx.play('questionIn'); break;
       case 'answerShown': {
         const n = Array.isArray(fx.letters) && fx.letters.length ? fx.letters.length : 1;
-        for (let i = 0; i < n; i++) setTimeout(() => Sfx.play('answerIn'), i * 140);
+        clearSfxTimers();
+        for (let i = 0; i < n; i++) sfxTimers.push(setTimeout(() => Sfx.play('answerIn'), i * 140));
         break;
       }
-      case 'selected': Sfx.play('select'); break;
-      case 'locked': Sfx.play('lock'); break;
-      case 'revealing': Sfx.stopBed(); Sfx.play('drumroll', { duration: st.revealDelayMs || 2500 }); break;
-      case 'reveal': Sfx.stop('drumroll'); Sfx.play(fx.ok ? 'correct' : 'wrong'); break;
+      case 'selected': clearSfxTimers(); Sfx.play('select'); break;
+      case 'locked': clearSfxTimers(); Sfx.play('lock'); break;
+      case 'revealing': {
+        // suspens zależy od szczebla – werbel do revealAt z serwera
+        clearSfxTimers();
+        Sfx.stopBed();
+        const left = S && S.revealAt ? S.revealAt - Milion.now() : (st.revealDelayMs || 2500);
+        Sfx.play('drumroll', { duration: Math.max(600, left) });
+        break;
+      }
+      case 'reveal': clearSfxTimers(); Sfx.stop('drumroll'); Sfx.play(fx.ok ? 'correct' : 'wrong'); break;
       case 'fifty': Sfx.play('fifty'); break;
       case 'audienceStart': Sfx.play('audienceStart'); break;
       case 'audienceClosed': Sfx.play('fffReveal'); break;
@@ -802,7 +990,12 @@
     } catch (e) { /* brak wsparcia albo odmowa – trudno */ }
   }
   startBtn.addEventListener('click', () => {
-    if (window.Sfx) { Sfx.unlock(); if (S && S.game && S.game.settings) Sfx.setEnabled(S.game.settings.sounds !== false); }
+    if (window.Sfx) {
+      Sfx.unlock();
+      if (S && S.game && S.game.settings) Sfx.setEnabled(S.game.settings.sounds !== false);
+      if (S && S.round && Q_ACTIVE.includes(S.phase) && !S.revealing) Sfx.bed(S.round.level);
+      else if (S && S.phase === 'FFF_QUESTION') Sfx.bed(3);
+    }
     goFullscreen();
     requestWakeLock();
     activated = true;
@@ -836,7 +1029,9 @@
   let badgeT = 0;
   function onStatus(st) {
     clearTimeout(badgeT);
-    if (st === 'online') { everOnline = true; badge.classList.add('hidden'); return; }
+    // 'weak' = połączony, ale pingi giną – tylko dyskretna informacja
+    tog($('weakBadge'), 'hidden', st !== 'weak');
+    if (st === 'online' || st === 'weak') { everOnline = true; badge.classList.add('hidden'); return; }
     if (!everOnline) { setText($('pairStatus'), 'Łączenie z serwerem…'); }
     badgeT = setTimeout(() => badge.classList.remove('hidden'), everOnline ? 800 : 3000);
   }

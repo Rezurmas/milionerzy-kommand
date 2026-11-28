@@ -19,7 +19,7 @@
 
     <!-- Dołączenie -->
     <section class="view view--scroll" id="v-join" aria-labelledby="join-title">
-      <div class="p-logo"><img src="/assets/logo.svg" alt="Droga do Miliona" width="320" height="60"></div>
+      <div class="p-logo"><img src="/assets/logo.svg" alt="Droga do Miliona"></div>
       <h1 class="p-h1" id="join-title">Dołącz do gry</h1>
       <form class="p-form" id="join-form" novalidate autocomplete="off">
         <label class="p-field">
@@ -38,16 +38,17 @@
 
     <!-- Łączenie / wczytywanie -->
     <section class="view view--center hidden" id="v-load">
-      <div class="p-logo p-logo--shine"><img src="/assets/logo.svg" alt="Droga do Miliona" width="320" height="60"></div>
+      <div class="p-logo p-logo--shine"><img src="/assets/logo.svg" alt="Droga do Miliona"></div>
       <p class="p-big-text" id="load-text">Łączę z grą…</p>
     </section>
 
     <!-- Lobby -->
     <section class="view view--scroll hidden" id="v-wait">
-      <div class="p-logo p-logo--shine"><img src="/assets/logo.svg" alt="Droga do Miliona" width="320" height="60"></div>
+      <div class="p-logo p-logo--shine"><img src="/assets/logo.svg" alt="Droga do Miliona"></div>
       <h1 class="p-h1">Jesteś w grze, <span class="p-gold" id="wait-name"></span>!</h1>
       <p class="p-count"><span class="label">Uczestników</span> <b id="wait-count">0</b></p>
       <p class="p-look"><span class="p-eye" aria-hidden="true"></span>Patrz na ekran</p>
+      <p class="p-tipstat" id="wait-tips"></p>
       <div class="p-card p-hint" aria-live="polite">
         <span class="label">Jak się gra</span>
         <p id="hint-text"></p>
@@ -66,7 +67,7 @@
         <span class="p-timer" id="fff-timer" aria-label="Pozostały czas"></span>
       </header>
       <div class="p-bar"><i id="fff-bar"></i></div>
-      <div class="lz lz--flow p-q"><div class="lz-in"><p class="p-q-text" id="fff-text"></p></div></div>
+      <div class="lz lz--auto p-q"><div class="lz-in"><p class="p-q-text" id="fff-text"></p></div></div>
       <p class="p-instr" id="fff-instr"></p>
       <div class="p-slots" id="fff-slots" aria-label="Twoja kolejność">
         <button type="button" class="p-slot" data-slot="0"><i>1</i><b></b></button>
@@ -75,10 +76,10 @@
         <button type="button" class="p-slot" data-slot="3"><i>4</i><b></b></button>
       </div>
       <div class="p-answers" id="fff-answers">
-        <div class="rail-row"><button type="button" class="lz lz--flow lz--sm p-ans" data-testid="fff-A" data-letter="A"><span class="lz-in"><span class="lz-letter">A:</span><span class="lz-text"></span><span class="p-badge"></span></span></button></div>
-        <div class="rail-row"><button type="button" class="lz lz--flow lz--sm p-ans" data-testid="fff-B" data-letter="B"><span class="lz-in"><span class="lz-letter">B:</span><span class="lz-text"></span><span class="p-badge"></span></span></button></div>
-        <div class="rail-row"><button type="button" class="lz lz--flow lz--sm p-ans" data-testid="fff-C" data-letter="C"><span class="lz-in"><span class="lz-letter">C:</span><span class="lz-text"></span><span class="p-badge"></span></span></button></div>
-        <div class="rail-row"><button type="button" class="lz lz--flow lz--sm p-ans" data-testid="fff-D" data-letter="D"><span class="lz-in"><span class="lz-letter">D:</span><span class="lz-text"></span><span class="p-badge"></span></span></button></div>
+        <div class="rail-row"><button type="button" class="lz lz--auto lz--sm p-ans" data-testid="fff-A" data-letter="A"><span class="lz-in"><span class="lz-letter">A:</span><span class="lz-text"></span><span class="p-badge"></span></span></button></div>
+        <div class="rail-row"><button type="button" class="lz lz--auto lz--sm p-ans" data-testid="fff-B" data-letter="B"><span class="lz-in"><span class="lz-letter">B:</span><span class="lz-text"></span><span class="p-badge"></span></span></button></div>
+        <div class="rail-row"><button type="button" class="lz lz--auto lz--sm p-ans" data-testid="fff-C" data-letter="C"><span class="lz-in"><span class="lz-letter">C:</span><span class="lz-text"></span><span class="p-badge"></span></span></button></div>
+        <div class="rail-row"><button type="button" class="lz lz--auto lz--sm p-ans" data-testid="fff-D" data-letter="D"><span class="lz-in"><span class="lz-letter">D:</span><span class="lz-text"></span><span class="p-badge"></span></span></button></div>
       </div>
       <div class="p-grow"></div>
       <p class="p-status" id="fff-status" role="status"></p>
@@ -121,13 +122,14 @@
         <span class="p-player" id="q-player"></span>
       </header>
       <p class="p-banner hidden" id="q-banner" role="status"></p>
-      <div class="lz lz--flow p-q"><div class="lz-in"><p class="p-q-text" id="q-text"></p></div></div>
-      <div class="p-chart hidden" id="q-chart" aria-label="Wynik głosowania publiczności"></div>
+      <div class="lz lz--auto p-q"><div class="lz-in"><p class="p-q-text" id="q-text"></p></div></div>
+      <div class="p-chartbox hidden" id="q-aud"><span class="label">Pytanie do publiczności</span><div class="p-chart" id="q-chart" role="img"></div></div>
+      <div class="p-chartbox p-chartbox--sala hidden" id="q-sala"><span class="label">Głos sali – typy widzów</span><div class="p-chart p-chart--sm" id="q-sala-chart" role="img"></div></div>
       <div class="p-answers" id="q-answers">
-        <div class="rail-row"><button type="button" class="lz lz--flow lz--sm p-ans" data-testid="tip-A" data-letter="A"><span class="lz-in"><span class="lz-letter">A:</span><span class="lz-text"></span><span class="p-tag">Twój typ</span></span></button></div>
-        <div class="rail-row"><button type="button" class="lz lz--flow lz--sm p-ans" data-testid="tip-B" data-letter="B"><span class="lz-in"><span class="lz-letter">B:</span><span class="lz-text"></span><span class="p-tag">Twój typ</span></span></button></div>
-        <div class="rail-row"><button type="button" class="lz lz--flow lz--sm p-ans" data-testid="tip-C" data-letter="C"><span class="lz-in"><span class="lz-letter">C:</span><span class="lz-text"></span><span class="p-tag">Twój typ</span></span></button></div>
-        <div class="rail-row"><button type="button" class="lz lz--flow lz--sm p-ans" data-testid="tip-D" data-letter="D"><span class="lz-in"><span class="lz-letter">D:</span><span class="lz-text"></span><span class="p-tag">Twój typ</span></span></button></div>
+        <div class="rail-row"><button type="button" class="lz lz--auto lz--sm lz--mark p-ans" data-testid="tip-A" data-letter="A"><span class="lz-in"><span class="lz-letter">A:</span><span class="lz-text"></span><span class="p-tag">Twój typ</span></span></button></div>
+        <div class="rail-row"><button type="button" class="lz lz--auto lz--sm lz--mark p-ans" data-testid="tip-B" data-letter="B"><span class="lz-in"><span class="lz-letter">B:</span><span class="lz-text"></span><span class="p-tag">Twój typ</span></span></button></div>
+        <div class="rail-row"><button type="button" class="lz lz--auto lz--sm lz--mark p-ans" data-testid="tip-C" data-letter="C"><span class="lz-in"><span class="lz-letter">C:</span><span class="lz-text"></span><span class="p-tag">Twój typ</span></span></button></div>
+        <div class="rail-row"><button type="button" class="lz lz--auto lz--sm lz--mark p-ans" data-testid="tip-D" data-letter="D"><span class="lz-in"><span class="lz-letter">D:</span><span class="lz-text"></span><span class="p-tag">Twój typ</span></span></button></div>
       </div>
       <div class="p-grow"></div>
       <div class="p-tipbox" id="q-tipbox" role="status">
@@ -144,12 +146,12 @@
       </header>
       <div class="p-bar p-bar--gold"><i id="vote-bar"></i></div>
       <p class="p-vote-sub">Pytanie do publiczności – pomóż graczowi!</p>
-      <div class="lz lz--flow p-q"><div class="lz-in"><p class="p-q-text" id="vote-text"></p></div></div>
+      <div class="lz lz--auto p-q"><div class="lz-in"><p class="p-q-text" id="vote-text"></p></div></div>
       <div class="p-answers" id="vote-answers">
-        <button type="button" class="lz lz--flow lz--sm p-ans" data-testid="vote-A" data-letter="A"><span class="lz-in"><span class="lz-letter">A:</span><span class="lz-text"></span></span></button>
-        <button type="button" class="lz lz--flow lz--sm p-ans" data-testid="vote-B" data-letter="B"><span class="lz-in"><span class="lz-letter">B:</span><span class="lz-text"></span></span></button>
-        <button type="button" class="lz lz--flow lz--sm p-ans" data-testid="vote-C" data-letter="C"><span class="lz-in"><span class="lz-letter">C:</span><span class="lz-text"></span></span></button>
-        <button type="button" class="lz lz--flow lz--sm p-ans" data-testid="vote-D" data-letter="D"><span class="lz-in"><span class="lz-letter">D:</span><span class="lz-text"></span></span></button>
+        <button type="button" class="lz lz--auto lz--sm p-ans" data-testid="vote-A" data-letter="A"><span class="lz-in"><span class="lz-letter">A:</span><span class="lz-text"></span></span></button>
+        <button type="button" class="lz lz--auto lz--sm p-ans" data-testid="vote-B" data-letter="B"><span class="lz-in"><span class="lz-letter">B:</span><span class="lz-text"></span></span></button>
+        <button type="button" class="lz lz--auto lz--sm p-ans" data-testid="vote-C" data-letter="C"><span class="lz-in"><span class="lz-letter">C:</span><span class="lz-text"></span></span></button>
+        <button type="button" class="lz lz--auto lz--sm p-ans" data-testid="vote-D" data-letter="D"><span class="lz-in"><span class="lz-letter">D:</span><span class="lz-text"></span></span></button>
       </div>
       <div class="p-grow"></div>
       <p class="p-myvote" id="vote-mine" role="status"></p>
@@ -166,12 +168,12 @@
         <span class="p-timer" id="phone-timer"></span>
       </header>
       <div class="p-bar p-bar--gold"><i id="phone-bar"></i></div>
-      <div class="lz lz--flow p-q"><div class="lz-in"><p class="p-q-text" id="phone-text"></p></div></div>
+      <div class="lz lz--auto p-q"><div class="lz-in"><p class="p-q-text" id="phone-text"></p></div></div>
       <div class="p-grid" id="phone-answers">
-        <button type="button" class="lz lz--flow lz--sm p-ans" data-testid="phone-A" data-letter="A"><span class="lz-in"><span class="lz-letter">A:</span><span class="lz-text"></span></span></button>
-        <button type="button" class="lz lz--flow lz--sm p-ans" data-testid="phone-B" data-letter="B"><span class="lz-in"><span class="lz-letter">B:</span><span class="lz-text"></span></span></button>
-        <button type="button" class="lz lz--flow lz--sm p-ans" data-testid="phone-C" data-letter="C"><span class="lz-in"><span class="lz-letter">C:</span><span class="lz-text"></span></span></button>
-        <button type="button" class="lz lz--flow lz--sm p-ans" data-testid="phone-D" data-letter="D"><span class="lz-in"><span class="lz-letter">D:</span><span class="lz-text"></span></span></button>
+        <button type="button" class="lz lz--auto lz--sm p-ans" data-testid="phone-A" data-letter="A"><span class="lz-in"><span class="lz-letter">A:</span><span class="lz-text"></span></span></button>
+        <button type="button" class="lz lz--auto lz--sm p-ans" data-testid="phone-B" data-letter="B"><span class="lz-in"><span class="lz-letter">B:</span><span class="lz-text"></span></span></button>
+        <button type="button" class="lz lz--auto lz--sm p-ans" data-testid="phone-C" data-letter="C"><span class="lz-in"><span class="lz-letter">C:</span><span class="lz-text"></span></span></button>
+        <button type="button" class="lz lz--auto lz--sm p-ans" data-testid="phone-D" data-letter="D"><span class="lz-in"><span class="lz-letter">D:</span><span class="lz-text"></span></span></button>
       </div>
       <div class="p-conf" id="phone-conf-box">
         <label for="phone-conf" class="p-conf-label">Jak bardzo jesteś pewien? <b id="phone-conf-val">50%</b></label>
@@ -196,11 +198,12 @@
 
     <!-- Koniec gry -->
     <section class="view view--scroll hidden" id="v-ended">
-      <div class="p-logo"><img src="/assets/logo.svg" alt="Droga do Miliona" width="320" height="60"></div>
+      <div class="p-logo"><img src="/assets/logo.svg" alt="Droga do Miliona"></div>
       <h1 class="p-h1">Dziękujemy za grę!</h1>
       <div class="p-card p-score">
         <span class="label">Twoje typowanie</span>
         <p class="p-score-pts"><b class="money" id="end-pts">0</b> pkt</p>
+        <p class="p-score-rank" id="end-rank"></p>
         <p class="p-small" id="end-tips"></p>
       </div>
       <div class="p-card">

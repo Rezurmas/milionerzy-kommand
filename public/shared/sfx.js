@@ -256,6 +256,15 @@
         lfo.start(t + x); lfo.stop(t + x + 1);
       });
     },
+    safe(d, t) {
+      // kwota gwarantowana: dwa krótkie akordy w górę i wybrzmiewający z dzwonkami
+      timpani(d, t, 66, 0.4);
+      brass(d, [55, 62, 67, 71], t, 0.2, { gain: 0.15, release: 0.1 });
+      brass(d, [60, 64, 67, 72], t + 0.24, 0.2, { gain: 0.15, release: 0.1 });
+      brass(d, [62, 67, 71, 74, 79], t + 0.5, 1.5, { gain: 0.17, cutoff: 1400, release: 0.9 });
+      [86, 91, 95, 98].forEach((m, i) => bell(d, m, t + 0.55 + i * 0.08, 1.3, 0.06));
+      cymbal(d, t + 0.5, 1.6, 0.06);
+    },
     walkAway(d, t) {
       [79, 76, 72, 67].forEach((m, i) => bell(d, m, t + i * 0.16, 1.2, 0.08));
       pad(d, [48, 55, 60, 64], t + 0.1, 2.2, { gain: 0.09, cutoff: 900 });

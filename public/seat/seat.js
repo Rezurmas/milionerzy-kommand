@@ -26,13 +26,14 @@
   let seen = new Set();      // odpowiedzi już pokazane (animujemy tylko nowe)
   let revealKey = null;
   let endedTimer = null;
+  let sending = null;        // litera propozycji wysłanej, a jeszcze niepotwierdzonej (natychmiastowa reakcja)
 
   function money(n) { return Milion.fmt.money(n, S && S.game ? S.game.currency : 'zł'); }
 
-  function say(msg) {
+  function say(msg, ms) {
     flash = msg;
     clearTimeout(flashTimer);
-    flashTimer = setTimeout(() => { flash = null; render(); }, 3500);
+    flashTimer = setTimeout(() => { flash = null; render(); }, ms || 3500);
     render();
   }
 
@@ -175,10 +176,12 @@
     const newReveal = rk && rk !== revealKey;
     revealKey = rk;
     const pick = canPropose(st);
+    if (sending && (!pick || (q && q.proposal === sending))) sending = null;
+    const prop = sending || (q && q.proposal);
     LETTERS.forEach((l, i) => {
       const b = $('ans-' + l);
       const txt = q ? q.answers[l] : null;
-      let cls = 'lz s-ans';
+      let cls = 'lz lz--mark s-ans';
       const removed = q && q.removed.includes(l);
       if (!q || txt == null) cls += ' lz--dim s-ans--empty';
       else if (removed) cls += ' lz--gone';
@@ -186,7 +189,7 @@
       else if (revealed && q.selected === l) cls += ' lz--wrong';
       else if (q.locked && q.selected === l) cls += ' lz--locked';
       else if (q.selected === l) cls += ' lz--selected';
-      else if (q.proposal === l) cls += ' lz--proposal';
+      else if (prop === l) cls += ' lz--proposal' + (sending === l ? ' is-sending' : '');
       if (q && txt != null && !seen.has(l)) {
         seen.add(l);
         cls += i % 2 === 0 ? ' anim-left' : ' anim-right';
@@ -197,12 +200,12 @@
       b.className = cls;
       b.querySelector('.lz-text').textContent = txt || '';
       b.disabled = !pick || !!removed || txt == null;
-      b.setAttribute('aria-pressed', q && q.proposal === l ? 'true' : 'false');
+      b.setAttribute('aria-pressed', prop === l ? 'true' : 'false');
     });
 
     // Komunikat „co teraz”
     $('s-status').textContent = statusText(st);
-    $('s-status').className = 's-status' + (q && q.proposal && !q.locked && st.phase !== 'Q_REVEAL' && q.proposal !== q.selected ? ' is-prop' : '')
+    $('s-status').className = 's-status' + (q && prop && !q.locked && st.phase !== 'Q_REVEAL' && prop !== q.selected ? ' is-prop' : '')
       + (revealed ? (res.ok ? ' is-ok' : ' is-bad') : '');
 
     renderPanels(st);
@@ -211,6 +214,7 @@
 
   function statusText(st) {
     if (flash) return flash;
+    if (sending) return 'Wysyłam propozycję: ' + sending + '…';
     const r = st.round;
     const q = r.question;
     const a = r.audience;
@@ -306,6 +310,7 @@
       if (n === r.level) cls += won ? ' is-won' : ' is-current';
       const d = el('div', cls);
       d.appendChild(el('span', 'n', String(n)));
+      d.appendChild(el('span', 'star', step.safe ? '★' : ''));
       d.appendChild(el('span', 'amt', money(step.amount)));
       box.appendChild(d);
     });
@@ -316,9 +321,14 @@
     $('ans-' + l).addEventListener('click', async () => {
       if (!S || !canPropose(S) || !conn) return;
       const q = S.round.question;
-      if (q.removed.includes(l) || q.proposal === l) return;
+      if (q.removed.includes(l) || (q.proposal === l && !sending)) return;
+      // od razu widać dotknięcie (stan z serwera przyjdzie po RTT)
+      sending = l;
+      render();
       const ack = await conn.emit('seat:propose', { letter: l });
+      if (sending === l) sending = null;
       if (!ack.ok) say(ack.message || 'Nie udało się wysłać propozycji.');
+      else render();
     });
   }
   for (const k of ['fifty', 'audience', 'phone']) {
@@ -379,7 +389,11 @@
 
   // ---------- Połączenie ----------
   function setStatus(s) {
-    show($('conn-badge'), s === 'offline' || (s === 'connecting' && S != null));
+    const badge = $('conn-badge');
+    const weak = s === 'weak';
+    badge.textContent = weak ? 'Słabe połączenie' : 'Brak połączenia – łączę ponownie…';
+    badge.classList.toggle('conn-badge--weak', weak);
+    show(badge, weak || s === 'offline' || (s === 'connecting' && S != null));
   }
 
   conn = Milion.connect({
@@ -388,6 +402,9 @@
     onJoin: (ack) => {
       if (ack && ack.ok) { if (ack.gameId) show($('pair-note'), false); return; }
       if (ack && ack.error !== 'OFFLINE') { $('pair-note').textContent = ack.message || 'Nie udało się połączyć.'; show($('pair-note'), true); }
+    },
+    onFx: (fx) => {
+      if (fx && fx.type === 'safeReached') say('Masz już gwarantowane ' + money(fx.amount) + '!', 6000);
     },
     onState: (st) => {
       if (!st) return;

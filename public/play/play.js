@@ -11,20 +11,24 @@
   // ---------- Pamięć lokalna ----------
   const K_PIN = 'play:pin';
   const K_NAME = 'play:name';
+  const K_PIN_AT = 'play:pinAt';
   const K_REFLEX = 'play:reflex';
+  const RESUME_MAX_MS = 12 * 3600 * 1000;   // bez ?pin w adresie nie wracamy do gry sprzed > 12 h
   const qsPin = (M.qs('pin') || '').replace(/\D/g, '').slice(0, 6);
   const savedPin = M.store.get(K_PIN);
+  const savedAt = Number(M.store.get(K_PIN_AT)) || 0;
   const savedToken = M.store.get('token:play');
+  const savedFresh = qsPin ? qsPin === String(savedPin) : Date.now() - savedAt < RESUME_MAX_MS;
 
   // ---------- Stan strony ----------
   let S = null;                 // ostatni stan z serwera
   let status = 'connecting';
   let everOnline = false;
-  let joinIntent = !!(savedToken && savedPin && (!qsPin || qsPin === String(savedPin)));
+  let joinIntent = !!(savedToken && savedPin && savedFresh);
   let joinBusy = false;
   let joinManualNext = false;    // następne dołączenie po powrocie sieci pochodzi z formularza
   let retryTimer = null;
-  let joinPin = joinIntent ? String(savedPin) : (qsPin || (savedPin ? String(savedPin) : ''));
+  let joinPin = joinIntent ? String(savedPin) : (qsPin || '');
   let joinName = M.store.get(K_NAME) || '';
   let joinErr = '';
   let currentView = null;
@@ -33,8 +37,10 @@
     fffKey: null, picks: [], fffSending: false, fffErr: '', fffSent: null,
     voteKey: null, voteSending: null, voteErr: '', voteLocal: null,
     phoneKey: null, phonePick: null, phoneConf: 50, phoneSending: false, phoneErr: '', phoneSent: null,
+    tipKey: null, tipSending: null, tipErr: '', tipLocal: null,
   };
   const seen = { fffStartKey: null, voteKey: null, ringKey: null, winKey: null };
+  const lastTap = {};           // ochrona przed podwójnym dotknięciem: klucz → czas
 
   // ---------- Pomocnicze ----------
   function setText(el, t) { if (el.textContent !== t) el.textContent = t; }
@@ -56,13 +62,23 @@
     if (ack.error === 'TIMEOUT') return 'Serwer nie odpowiada (słaby zasięg?). Spróbuj ponownie.';
     return ack.message || fallback || 'Coś poszło nie tak.';
   }
+  // Połączony = 'online' albo 'weak' (słabe połączenie, ale gniazdo działa)
+  function isUp() { return status === 'online' || status === 'weak'; }
+  // Drugie dotknięcie tego samego pola w ciągu 300 ms – ignorujemy
+  function doubleTap(key) {
+    const t = performance.now();
+    const dbl = lastTap[key] != null && t - lastTap[key] < 300;
+    lastTap[key] = t;
+    return dbl;
+  }
   function joinErrText(ack) {
     switch (ack && ack.error) {
       case 'BAD_PIN': return 'Nie ma trwającej gry o tym PIN-ie. Sprawdź PIN na ekranie.';
       case 'LOCKED': return 'Dołączanie jest teraz zablokowane przez prowadzącego.';
-      case 'RATE_LIMIT': return 'Za dużo prób dołączenia. Odczekaj minutę i spróbuj ponownie.';
+      case 'RATE_LIMIT': return (ack.message || 'Za dużo prób dołączenia.') + ' Spróbuj ponownie za chwilę.';
       case 'FULL': return 'Gra jest już pełna – nie ma miejsca dla kolejnych uczestników.';
-      case 'BAD_NAME': return 'Imię musi mieć od 1 do 20 znaków.';
+      case 'BAD_NAME': return ack.message || 'Wybierz inne imię.';
+      case 'ALREADY_JOINED': return 'Ten telefon już jest w grze. Odśwież stronę, żeby do niej wrócić.';
       case 'BAD_TOKEN': return ack.message || 'Nie udało się wrócić do gry. Dołącz ponownie.';
       default: return errText(ack, 'Nie udało się dołączyć.');
     }
@@ -80,10 +96,12 @@
     },
     onFx: onFx,
     onStatus(s) {
+      const wasUp = isUp();
       status = s;
-      if (s === 'online') {
+      if (s === 'online' || s === 'weak') {
         everOnline = true;
-        if (joinIntent) doJoin(joinManualNext);
+        // 'weak' po 'online' to ten sam połączony socket – nie dołączamy drugi raz
+        if (joinIntent && !wasUp) doJoin(joinManualNext);
       } else if (s === 'offline') {
         joinBusy = false;
       }
@@ -112,6 +130,7 @@
         joinIntent = true;
         joinErr = '';
         M.store.set(K_PIN, joinPin);
+        M.store.set(K_PIN_AT, Date.now());
         if (joinName) M.store.set(K_NAME, joinName);
         render();
         return;
@@ -119,7 +138,7 @@
       const code = ack && ack.error;
       // Słaby zasięg przy wznawianiu – próbujemy dalej sami.
       if ((code === 'TIMEOUT' || code === 'OFFLINE' || code === 'NO_RESPONSE') && !joinManual && joinIntent) {
-        retryTimer = setTimeout(() => { retryTimer = null; if (joinIntent && status === 'online') doJoin(false); }, 2500);
+        retryTimer = setTimeout(() => { retryTimer = null; if (joinIntent && isUp()) doJoin(false); }, 2500);
         render();
         return;
       }
@@ -162,7 +181,7 @@
     M.store.set(K_NAME, joinName);
     joinErr = '';
     if (document.activeElement && document.activeElement.blur) document.activeElement.blur();
-    if (status !== 'online') {
+    if (!isUp()) {
       // Połączymy się, gdy wróci sieć.
       joinIntent = true;
       joinManualNext = true;
@@ -174,7 +193,7 @@
   });
 
   function renderJoin() {
-    const waiting = joinBusy || (joinIntent && status !== 'online');
+    const waiting = joinBusy || (joinIntent && !isUp());
     const btn = $('join-btn');
     btn.disabled = waiting;
     setText(btn, joinBusy ? 'Dołączanie…' : waiting ? 'Czekam na połączenie…' : 'Dołącz');
@@ -197,8 +216,8 @@
   function render() {
     renderConn();
     if (!S || !S.me) {
-      if (joinIntent && (joinBusy || status !== 'online' || retryTimer)) {
-        setText($('load-text'), status === 'online' ? 'Wracam do gry…' : 'Łączę z grą…');
+      if (joinIntent && (joinBusy || !isUp() || retryTimer)) {
+        setText($('load-text'), isUp() ? 'Wracam do gry…' : 'Łączę z grą…');
         setView('load', 'JOIN');
         return;
       }
@@ -219,7 +238,7 @@
       if (me.isHotSeat) return renderWinner('INTRO_PLAYER');
       return renderBig(ph, {
         ico: 'seat', kicker: 'Na gorącym fotelu', title: r ? r.player.name : '',
-        text: 'Trzymaj kciuki! W trakcie pytań możesz typować odpowiedzi dla zabawy.',
+        text: 'Trzymaj kciuki! Typuj odpowiedzi, zanim gracz wybierze – zbierasz punkty w rankingu typerów.',
         sub: 'Patrz na ekran',
       });
     }
@@ -245,22 +264,29 @@
 
   function renderConn() {
     const el = $('conn');
-    const off = status !== 'online';
-    show(el, off && (everOnline || status === 'offline'));
-    setText(el, status === 'offline' || everOnline ? 'Brak połączenia – łączę ponownie…' : 'Łączę z serwerem…');
+    const weak = status === 'weak';
+    const off = !isUp();
+    show(el, weak || (off && (everOnline || status === 'offline')));
+    el.classList.toggle('p-conn--weak', weak);
+    setText(el, weak ? 'Słabe połączenie…' : status === 'offline' || everOnline ? 'Brak połączenia – łączę ponownie…' : 'Łączę z serwerem…');
   }
+  // Przeglądarka wróciła do sieci, a gniazdo przetrwało – nie czekamy na kolejny ping
+  window.addEventListener('online', () => {
+    if (conn.socket && conn.socket.connected && !isUp()) { status = 'online'; render(); }
+  });
 
   // ---------- Lobby ----------
   function renderLobby() {
     setView('wait', 'LOBBY');
     setText($('wait-name'), S.me.name);
     setText($('wait-count'), String(S.playerCount || 0));
+    setText($('wait-tips'), tipStatText());
   }
 
   const HINTS = [
     'Eliminacje: dotykaj odpowiedzi po kolei i wyślij. Wygrywa najszybszy z dobrą kolejnością.',
     'Zwycięzca eliminacji siada na gorącym fotelu i gra na tablecie o milion.',
-    'W trakcie pytań możesz wytypować odpowiedź – to zabawa tylko dla Ciebie, zbierasz punkty za trafienia.',
+    'Typuj odpowiedź, zanim gracz zaznaczy swoją – za trafienie dostajesz punkty, a najlepsi typerzy trafią na ekran.',
     'Przy kole „Pytanie do publiczności” Twój głos naprawdę pomaga graczowi.',
     'Gracz może do Ciebie „zadzwonić” – wtedy telefon zawibruje i pokaże pytanie.',
     'Nie zamykaj tej strony. Gdy stracisz zasięg, wrócisz do gry sam.',
@@ -422,7 +448,7 @@
   }
   $('fff-answers').addEventListener('click', (e) => {
     const b = e.target.closest('.p-ans');
-    if (b && !b.disabled) fffPick(b.dataset.letter);
+    if (b && !b.disabled && !doubleTap('fff' + b.dataset.letter)) fffPick(b.dataset.letter);
   });
   $('fff-slots').addEventListener('click', (e) => {
     const b = e.target.closest('.p-slot');
@@ -454,6 +480,13 @@
   function renderFffResults() {
     const f = S.fff;
     const me = S.me;
+    // Wyniki dopiero od revealAt – najpierw ogląda je cała sala na projektorze
+    if (f && f.revealAt && M.now() < f.revealAt) {
+      return renderBig('FFF_RESULTS', {
+        ico: 'eye', kicker: 'Eliminacje zakończone', title: 'Patrz na ekran!',
+        text: 'Za chwilę zobaczysz, kto wygrał.', sub: f.myAnswer ? 'Twoja odpowiedź dotarła.' : '',
+      });
+    }
     if (f && f.winnerId === me.id && !f.tie) return renderWinner('FFF_RESULTS');
     setView('fffres', 'FFF_RESULTS');
     const results = (f && f.results) || [];
@@ -500,7 +533,9 @@
     });
     if (!list.length) top.append(li('', 'Nikt nie odpowiedział poprawnie.'));
     const winner = f && f.winnerId ? results.find((x) => x.playerId === f.winnerId) : null;
-    setText($('res-note'), f && f.tie ? 'Remis! Prowadzący wybierze, kto siada na fotelu.' :
+    const inTie = f && f.tie && (f.tieCandidates || []).includes(me.id);
+    setText($('res-note'), inTie ? 'Remis – jesteś wśród remisujących! Patrz na ekran: losowanie.' :
+      f && f.tie ? 'Remis! Zwycięzcę wylosuje prowadzący.' :
       winner ? 'Na gorący fotel siada: ' + winner.name : 'Prowadzący zdecyduje, co dalej.');
     fit($('v-fffres'));
   }
@@ -578,48 +613,33 @@
     });
   }
 
-  // ---------- Typowanie (lokalne, dla zabawy) ----------
-  function tipsKey() { return 'tips:' + ((S && S.game && S.game.id) || 'x'); }
-  function loadTips() {
-    const t = M.store.get(tipsKey());
-    if (t && typeof t === 'object' && t.q) return t;
-    return { q: {}, order: [], pts: 0, streak: 0, best: 0, hits: 0, n: 0 };
-  }
-  function saveTips(t) {
-    // Trzymamy tylko ostatnie pytania
-    while (t.order.length > 60) delete t.q[t.order.shift()];
-    M.store.set(tipsKey(), t);
-  }
-  function qKey(r) { return r.player.id + '|' + r.level + '|' + (r.question ? r.question.text : ''); }
+  // ---------- Typowanie (na serwerze: play:tip, round.tips, me.tip) ----------
+  const TIP_POINTS = 10;          // punkty = 10 × szczebel (PROTOKOL 10.1)
   function tipStatText() {
-    const t = loadTips();
-    if (!t.n && !t.pts) return '';
-    return 'Typowanie: ' + t.pts + ' pkt · trafienia ' + t.hits + '/' + t.n + (t.streak > 1 ? ' · seria ' + t.streak : '');
+    const t = S && S.me && S.me.tip;
+    if (!t || (!t.points && !t.hits)) return '';
+    let out = 'Typowanie: ' + t.points + ' pkt';
+    if (t.rank) out += ' · jesteś ' + t.rank + '. z ' + t.of;
+    if (t.streak > 1) out += ' · seria ' + t.streak;
+    return out;
   }
-  function settleTip(r) {
-    // Po odkryciu: porównaj typ z poprawną odpowiedzią (raz na pytanie)
-    if (!r || !r.result || !r.result.correct || !r.question) return null;
-    const t = loadTips();
-    const k = qKey(r);
-    const tip = t.q[k];
-    if (!tip) return null;
-    if (!tip.r) {
-      const hit = tip.l === r.result.correct;
-      tip.r = hit ? 'hit' : 'miss';
-      tip.p = hit ? 10 * r.level : 0;
-      t.n++;
-      if (hit) { t.hits++; t.streak++; t.pts += tip.p; t.best = Math.max(t.best, t.streak); } else t.streak = 0;
-      saveTips(t);
-      if (hit) buzz(60);
+  function tipErrText(ack) {
+    switch (ack && ack.error) {
+      case 'NOT_ACTIVE': return 'Typowanie jest już zamknięte – gracz wybrał odpowiedź.';
+      case 'NOT_ALLOWED': return ack.message || 'Nie możesz typować.';
+      case 'INVALID': return 'Ta odpowiedź odpadła w 50:50 – wybierz inną.';
+      default: return errText(ack, 'Nie udało się wysłać typu.');
     }
-    return tip;
   }
+  function qKeyOf(r) { return r.player.id + '|' + r.level + '|' + (r.question ? r.question.text : ''); }
 
   function renderQuestion() {
     setView('q', S.phase);
     const r = S.round;
     const q = r.question;
     const v = $('v-q');
+    const key = qKeyOf(r);
+    if (ui.tipKey !== key) { ui.tipKey = key; ui.tipSending = null; ui.tipErr = ''; ui.tipLocal = null; }
     const step = S.game.ladder[r.level - 1];
     setText($('q-level'), 'Pytanie ' + r.level + '/' + S.game.ladder.length);
     setText($('q-amount'), step ? money(step.amount) : '');
@@ -627,31 +647,29 @@
     setText($('q-text'), q.text);
 
     const result = r.result;
-    const tips = loadTips();
-    const key = qKey(r);
-    const tipObj = settleTip(r) || tips.q[key] || null;
-    const myTip = tipObj ? tipObj.l : null;
-    const canTip = !q.locked && !result && !S.revealing && q.shownCount > 0;
+    const tips = r.tips || { open: false, count: 0, eligible: 0, percent: null, myTip: null };
+    const myTip = ui.tipSending || tips.myTip || (tips.open ? ui.tipLocal : null);
+    const canTip = !!tips.open && !result && !S.revealing;
 
     // Komunikat nad pytaniem
     const banner = $('q-banner');
     let bt = '';
     let reveal = false;
-    if (r.phone && r.phone.status === 'ringing') bt = r.phone.friend ? r.player.name + ' dzwoni do: ' + r.phone.friend.name : r.player.name + ' dzwoni do przyjaciela';
+    if (r.phone && r.phone.status === 'ringing') bt = phoneBanner(r);
     else if (S.revealing) { bt = 'Odkrywamy odpowiedź…'; reveal = true; }
     else if (result && result.ok === true) bt = 'Dobra odpowiedź!';
     else if (result && result.ok === false) bt = 'Zła odpowiedź – poprawna: ' + result.correct;
     else if (q.locked) bt = 'Ostateczna odpowiedź: ' + q.selected;
-    if (bt && r.phone && r.phone.status === 'ringing') bt += ' · ' + M.fmt.secondsLeft(r.phone.deadline) + ' s';
     setText(banner, bt);
     banner.classList.toggle('is-reveal', reveal);
     show(banner, !!bt);
 
-    // Wykres publiczności po zamknięciu
+    // Wykres publiczności (koło) po zamknięciu i głos sali (typy) od blokady
     const a = r.audience;
-    const chart = $('q-chart');
-    if (a && a.status === 'closed' && a.percent) { drawChart(chart, a.percent, a.myVote, q.removed); show(chart, true); }
-    else show(chart, false);
+    if (a && a.status === 'closed' && a.percent) { drawChart($('q-chart'), a.percent, a.myVote, q.removed); show($('q-aud'), true); }
+    else show($('q-aud'), false);
+    if (tips.percent) { drawChart($('q-sala-chart'), tips.percent, tips.myTip, q.removed); show($('q-sala'), true); }
+    else show($('q-sala'), false);
 
     // Odpowiedzi
     $('q-answers').querySelectorAll('.p-ans').forEach((b) => {
@@ -670,6 +688,7 @@
       if (!correct) cls.remove('lz--flash');
       cls.toggle('lz--wrong', !!(result && result.ok === false && q.selected === l && !correct));
       cls.toggle('is-tip', myTip === l);
+      cls.toggle('is-sending', ui.tipSending === l);
       b.disabled = !canTip || txt == null || removed;
       b.setAttribute('aria-pressed', myTip === l ? 'true' : 'false');
     });
@@ -678,16 +697,24 @@
     const main = $('q-tip-main');
     let mt = '';
     let mc = 'p-tip-main';
-    if (tipObj && tipObj.r === 'hit') { mt = 'Trafiłeś! +' + tipObj.p + ' pkt'; mc += ' is-hit'; }
-    else if (tipObj && tipObj.r === 'miss') { mt = 'Pudło – typowałeś ' + tipObj.l; mc += ' is-miss'; }
-    else if (result) mt = 'Nie typowałeś tego pytania';
-    else if (canTip) mt = myTip ? 'Twój typ: ' + myTip + ' – możesz zmienić do blokady' : 'Typuj dla zabawy – dotknij odpowiedź (widzisz to tylko Ty)';
-    else if (q.shownCount === 0) mt = 'Za chwilę odpowiedzi…';
-    else mt = myTip ? 'Twój typ: ' + myTip + ' – czekamy na wynik' : 'Typowanie zamknięte';
+    const counter = tips.eligible ? ' · typuje ' + tips.count + ' z ' + tips.eligible : '';
+    if (result && result.correct && tips.myTip) {
+      if (tips.myTip === result.correct) { mt = 'Trafiłeś! +' + TIP_POINTS * r.level + ' pkt'; mc += ' is-hit'; }
+      else { mt = 'Pudło – typowałeś ' + tips.myTip; mc += ' is-miss'; }
+    } else if (result) mt = 'Nie typowałeś tego pytania';
+    else if (ui.tipErr) { mt = ui.tipErr; mc += ' is-err'; }
+    else if (canTip) mt = myTip ? 'Twój typ: ' + myTip + ' – możesz zmienić, dopóki gracz nie zaznaczy' + counter : 'Typuj! Dotknij odpowiedź – trafienie to ' + TIP_POINTS * r.level + ' pkt' + counter;
+    else if (q.shownCount < 4 && !q.selected) mt = 'Typowanie ruszy, gdy zobaczysz wszystkie odpowiedzi';
+    else mt = myTip ? 'Twój typ: ' + myTip + ' – czekamy na wynik' : 'Typowanie zamknięte – gracz wybrał odpowiedź';
     setText(main, mt);
     if (main.className !== mc) main.className = mc;
     setText($('q-tips'), tipStatText());
     fit(v);
+  }
+
+  function phoneBanner(r) {
+    const base = r.phone.friend ? r.player.name + ' dzwoni do: ' + r.phone.friend.name : r.player.name + ' dzwoni do przyjaciela';
+    return base + ' · ' + M.fmt.secondsLeft(r.phone.deadline) + ' s';
   }
 
   function drawChart(el, percent, mine, removed) {
@@ -703,26 +730,32 @@
       const l = c.dataset.letter;
       const p = Math.max(0, Math.min(100, Number(percent[l]) || 0));
       setText(c.querySelector('b'), p + '%');
-      c.querySelector('i').style.height = 'calc((100% - 44px) * ' + (p / 100) + ' + 2px)';
+      c.querySelector('i').style.height = 'calc((100% - 40px) * ' + (p / 100) + ' + 2px)';
       setText(c.querySelector('span'), l);
       c.classList.toggle('is-mine', mine === l);
       c.classList.toggle('is-gone', (removed || []).includes(l));
     });
-    el.setAttribute('aria-label', 'Głosy publiczności: ' + LETTERS.map((l) => l + ' ' + (percent[l] || 0) + '%').join(', '));
+    el.setAttribute('aria-label', LETTERS.map((l) => l + ' ' + (percent[l] || 0) + '%').join(', ') + (mine ? ', Twój wybór: ' + mine : ''));
   }
 
   $('q-answers').addEventListener('click', (e) => {
     const b = e.target.closest('.p-ans');
     if (!b || b.disabled || !S || !S.round || !S.round.question) return;
     const r = S.round;
-    if (r.question.locked || r.result) return;
-    const t = loadTips();
-    const k = qKey(r);
     const l = b.dataset.letter;
-    if (t.q[k] && t.q[k].l === l) { delete t.q[k]; t.order = t.order.filter((x) => x !== k); }
-    else { if (!t.q[k]) t.order.push(k); t.q[k] = { l, r: null }; }
-    saveTips(t);
+    if (doubleTap('tip' + l)) return;
+    if (!r.tips || !r.tips.open || r.result) return;
+    if ((ui.tipSending || r.tips.myTip) === l) return;     // ten sam typ – nic do wysłania
+    const key = ui.tipKey;
+    ui.tipSending = l; ui.tipErr = '';
     renderQuestion();
+    conn.emit('play:tip', { letter: l }).then((ack) => {
+      if (ui.tipKey !== key) return;
+      if (ui.tipSending === l) ui.tipSending = null;
+      if (ack && ack.ok) { ui.tipLocal = l; buzz(20); }
+      else ui.tipErr = tipErrText(ack);
+      if (currentView === 'q') renderQuestion();
+    });
   });
 
   // ---------- Głosowanie ----------
@@ -856,35 +889,47 @@
     const amount = fin ? fin.amount : 0;
     const mePlays = r && r.player.id === S.me.id;
     const win = S.phase === 'WIN';
-    setIcon($('final-ico'), win ? 'star' : fin && fin.reason === 'wrong' ? (mePlays ? 'sad' : 'trophy') : 'trophy');
+    const zero = !win && amount === 0;
+    setIcon($('final-ico'), win ? 'star' : 'trophy');
     setText($('final-kicker'), win ? 'Milion!' : fin && fin.reason === 'walkAway' ? 'Gracz rezygnuje' : 'Koniec gry gracza');
-    setText($('final-title'), r ? (mePlays ? 'Wygrywasz' : r.player.name + ' wygrywa') : '');
-    setText($('final-amount'), money(amount));
+    // Przy 0 zł bez wielkiego „0 zł” – liczy się, jak daleko doszedł
+    setText($('final-title'), !r ? '' : zero ? (mePlays ? 'Brawa za odwagę!' : 'Brawa dla: ' + r.player.name) : (mePlays ? 'Wygrywasz' : r.player.name + ' wygrywa'));
+    setText($('final-amount'), zero ? '' : money(amount));
+    show($('final-amount'), !zero);
+    const ans = (l) => l + (r.question && r.question.answers[l] ? ': ' + r.question.answers[l] : '');
     let t = '';
-    if (win) t = 'Wszystkie 12 pytań! Brawo!';
-    else if (r && r.result && r.result.ok === false) t = 'Zła odpowiedź. Poprawna była ' + r.result.correct + (r.question && r.question.answers[r.result.correct] ? ': ' + r.question.answers[r.result.correct] : '') + '.';
-    else if (fin && fin.reason === 'walkAway' && r.result && r.result.correct) t = 'Poprawna odpowiedź to ' + r.result.correct + (r.question && r.question.answers[r.result.correct] ? ': ' + r.question.answers[r.result.correct] : '') + '.';
+    if (win) t = 'Wszystkie pytania! Brawo!';
+    else if (r && r.result && r.result.ok === false) t = (zero ? 'Pytanie ' + r.level + ' z ' + S.game.ladder.length + '. ' : '') + 'Poprawna była ' + ans(r.result.correct) + '.';
+    else if (fin && fin.reason === 'walkAway' && r.result && r.result.correct) t = 'Poprawna odpowiedź to ' + ans(r.result.correct) + '.';
     setText($('final-text'), t);
-    const tip = r && r.question ? settleTip(r) : null;
+    // Wynik Twojego typu na ostatnim pytaniu
+    const tips = r && r.tips;
     const ft = $('final-tip');
-    setText(ft, tip && tip.r === 'hit' ? 'Twój typ trafiony! +' + tip.p + ' pkt' : tip && tip.r === 'miss' ? 'Twój typ: ' + tip.l + ' – pudło' : '');
-    ft.className = 'p-tip-main' + (tip && tip.r === 'hit' ? ' is-hit' : tip && tip.r === 'miss' ? ' is-miss' : '');
+    let tt = '';
+    let tc = 'p-tip-main';
+    if (tips && tips.myTip && r.result && r.result.correct) {
+      if (tips.myTip === r.result.correct) { tt = 'Twój typ trafiony! +' + TIP_POINTS * r.level + ' pkt'; tc += ' is-hit'; }
+      else { tt = 'Twój typ: ' + tips.myTip + ' – pudło'; tc += ' is-miss'; }
+    }
+    setText(ft, tt);
+    ft.className = tc;
     setText($('final-tips'), tipStatText());
   }
 
   // ---------- Koniec gry ----------
   function renderEnded() {
     setView('ended', 'ENDED');
-    const t = loadTips();
-    setText($('end-pts'), String(t.pts));
-    setText($('end-tips'), t.n ? 'Trafienia: ' + t.hits + ' z ' + t.n + ' · najlepsza seria: ' + t.best : 'Nie typowałeś żadnego pytania.');
+    const t = (S.me && S.me.tip) || { points: 0, hits: 0, bestStreak: 0, rank: null, of: 0 };
+    setText($('end-pts'), String(t.points));
+    setText($('end-rank'), t.rank ? t.rank + '. miejsce z ' + t.of + ' typerów' : '');
+    show($('end-rank'), !!t.rank);
+    setText($('end-tips'), t.hits ? 'Trafienia: ' + t.hits + ' · najlepsza seria: ' + t.bestStreak : 'Tym razem bez trafień – następnym razem typuj odważnie!');
     const ol = $('end-hist');
     ol.textContent = '';
     const hist = S.history || [];
-    const why = { wrong: 'zła odpowiedź', walkAway: 'rezygnacja', win: 'milion!' };
+    const why = { walkAway: 'rezygnacja', win: 'milion!' };
     hist.forEach((h, i) => {
-      const el = li((i + 1) + '.', h.name + (why[h.reason] ? ' – ' + why[h.reason] : ''), money(h.amount));
-      ol.append(el);
+      ol.append(li((i + 1) + '.', h.name + (why[h.reason] ? ' – ' + why[h.reason] : ''), money(h.amount)));
     });
     if (!hist.length) ol.append(li('', 'Nikt jeszcze nie zagrał na fotelu.'));
   }
@@ -899,7 +944,7 @@
   // ---------- Liczniki (zawsze z deadline serwera) ----------
   function timerTarget() {
     if (!S) return null;
-    if (currentView === 'fff' && S.fff && S.fff.deadline) return { d: S.fff.deadline, total: (S.game.settings.fffSeconds || 20) * 1000, t: $('fff-timer'), bar: $('fff-bar') };
+    if (currentView === 'fff' && S.fff && S.fff.deadline) return { d: S.fff.deadline, total: ((S.fff.type === 'single' ? S.game.settings.fffSingleSeconds : S.game.settings.fffSeconds) || 20) * 1000, t: $('fff-timer'), bar: $('fff-bar') };
     const r = S.round;
     if (!r) return null;
     if (currentView === 'vote' && r.audience) return { d: r.audience.deadline, total: (S.game.settings.audienceSeconds || 20) * 1000, t: $('vote-timer'), bar: $('vote-bar') };
@@ -920,11 +965,10 @@
     }
     // Telefon u innych: licznik w komunikacie
     if (currentView === 'q' && S && S.round && S.round.phone && S.round.phone.status === 'ringing') {
-      const b = $('q-banner');
-      const r = S.round;
-      const base = r.phone.friend ? r.player.name + ' dzwoni do: ' + r.phone.friend.name : r.player.name + ' dzwoni do przyjaciela';
-      setText(b, base + ' · ' + M.fmt.secondsLeft(r.phone.deadline) + ' s');
+      setText($('q-banner'), phoneBanner(S.round));
     }
+    // Wyniki eliminacji – pokaż w chwili revealAt
+    if (S && S.phase === 'FFF_RESULTS' && S.fff && S.fff.revealAt && seen.revealAt !== S.fff.revealAt && M.now() >= S.fff.revealAt) { seen.revealAt = S.fff.revealAt; render(); }
   }
   setInterval(tickNow, 200);
 

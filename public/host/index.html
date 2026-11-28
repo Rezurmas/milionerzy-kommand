@@ -59,6 +59,8 @@
     <div class="people-head">
       <h2 class="label">Uczestnicy <span id="people-count"></span></h2>
       <button type="button" class="btn btn--sm" data-act="lockJoin" id="lock-btn">Zablokuj dołączanie</button>
+      <button type="button" class="btn btn--sm" data-ui="addPlayer" title="Uczeń bez telefonu może zagrać w fotelu">+ Uczeń bez telefonu</button>
+      <button type="button" class="btn btn--ghost btn--sm" data-act="removeDisconnected" id="rmdis-btn">Usuń rozłączonych</button>
       <button type="button" class="btn btn--ghost btn--sm hidden" id="people-close">Zamknij</button>
     </div>
     <p class="muted small" id="people-empty">Nikt jeszcze nie dołączył. Uczniowie wchodzą przez QR albo PIN.</p>
@@ -83,6 +85,16 @@
       <div class="lobby-main">
         <div id="pair-slot-lobby"></div>
         <div id="people-slot"></div>
+        <div class="lobby-row">
+          <div class="card lb-card hidden" id="lobby-lb">
+            <h2 class="label">Najlepsi typerzy</h2>
+            <ol class="lb" id="lobby-lb-list"></ol>
+          </div>
+          <div class="card hist-card hidden" id="lobby-hist">
+            <h2 class="label">Zagrali</h2>
+            <ol class="hist" id="lobby-hist-list"></ol>
+          </div>
+        </div>
       </div>
       <div class="lobby-side">
         <div class="card join-card">
@@ -103,11 +115,9 @@
           <div class="btn-col">
             <button type="button" class="btn btn--big" data-act="startFff">Start eliminacji</button>
             <button type="button" class="btn" data-act="assignPlayer">Wybierz gracza ręcznie</button>
+            <button type="button" class="btn btn--ghost btn-rules" data-act="rules">Zasady na projektorze</button>
           </div>
-        </div>
-        <div class="card hist-card hidden" id="lobby-hist">
-          <h2 class="label">Zagrali</h2>
-          <ol class="hist" id="lobby-hist-list"></ol>
+          <p class="hint" id="lobby-hint"></p>
         </div>
       </div>
     </section>
@@ -130,11 +140,13 @@
       <div class="card fff-res hidden" id="fff-res">
         <div class="fff-res-head">
           <h2 class="label">Wyniki eliminacji</h2>
-          <span class="fff-tie hidden" id="fff-tie">Remis! Wybierz zwycięzcę z listy.</span>
+          <span class="fff-tie hidden" id="fff-tie">Remis! Wylosuj albo wybierz z listy.</span>
         </div>
         <p class="muted small" id="fff-res-hint">Kliknij wiersz, żeby wybrać innego gracza.</p>
         <ol class="fff-results" id="fff-results"></ol>
+        <p class="hint" id="fff-hint"></p>
         <div class="btn-row">
+          <button type="button" class="btn btn--big" data-act="drawTie">Losuj spośród remisujących</button>
           <button type="button" class="btn btn--big" data-act="confirmWinner" id="confirm-winner">Zatwierdź zwycięzcę</button>
           <button type="button" class="btn" data-act="startFff">Kolejne pytanie eliminacyjne</button>
           <button type="button" class="btn" data-act="assignPlayer">Wybierz gracza ręcznie</button>
@@ -149,8 +161,11 @@
         <div class="label">Na gorącym fotelu</div>
         <div class="intro-name" id="intro-name"></div>
         <p class="muted" id="intro-sub"></p>
-        <p class="small muted">Przywitaj gracza i wyjaśnij zasady. Pytanie pojawi się najpierw tylko u Ciebie.</p>
-        <button type="button" class="btn btn--big" data-act="startRound">Zaczynamy – pierwsze pytanie</button>
+        <p class="hint" id="intro-hint"></p>
+        <div class="btn-row btn-row--center">
+          <button type="button" class="btn btn--ghost btn-rules" data-act="rules">Zasady na projektorze</button>
+          <button type="button" class="btn btn--big" data-act="startRound">Zaczynamy – pierwsze pytanie</button>
+        </div>
       </div>
     </section>
 
@@ -162,6 +177,9 @@
             <span class="q-level" id="q-level"></span>
             <span class="q-onscreen" id="q-onscreen"></span>
           </div>
+          <div class="q-warn hidden" id="q-repeat">⚠ To pytanie już padło w tej grze – możesz je wymienić („Wymień pytanie”).</div>
+          <div class="q-warn q-warn--rules hidden" id="q-rules">Na projektorze są zasady gry
+            <button type="button" class="btn btn--sm btn-rules" data-act="rules">Wyłącz zasady</button></div>
           <div class="q-text" id="q-text"></div>
           <div class="q-answers">
             <div class="lz lz--sm q-ans" id="qa-A"><div class="lz-in"><span class="lz-letter">A:</span><span class="lz-text"></span><span class="q-tag"></span></div></div>
@@ -180,6 +198,7 @@
 
         <!-- Pasek kroków – zawsze w tym samym miejscu -->
         <div class="card steps" id="steps">
+          <div class="q-hint" id="q-hint"></div>
           <div class="steps-row">
             <div class="step-grp">
               <span class="step-lbl">1. Pokaż</span>
@@ -187,8 +206,8 @@
               <button type="button" class="btn" data-act="showAnswer" id="btn-show-next">Odpowiedź</button>
               <button type="button" class="btn" data-act="showAllAnswers">Wszystkie</button>
             </div>
-            <div class="step-grp">
-              <span class="step-lbl">2. Zaznacz</span>
+            <div class="step-grp step-grp--sel" id="grp-select">
+              <span class="step-lbl" id="sel-lbl">2. Zaznacz</span>
               <button type="button" class="btn btn-letter" data-act="select" data-letter="A">A</button>
               <button type="button" class="btn btn-letter" data-act="select" data-letter="B">B</button>
               <button type="button" class="btn btn-letter" data-act="select" data-letter="C">C</button>
@@ -260,6 +279,10 @@
           <div class="win-row"><span>Po błędzie</span><b class="money" id="w-wrong"></b></div>
           <div class="win-row"><span>Gra o</span><b class="money" id="w-for"></b></div>
         </div>
+        <div class="card tips-card" id="tips-card">
+          <div class="tips-head"><span class="label" id="tips-label">Sala typuje</span><b id="tips-count"></b></div>
+          <div class="bars tips-bars hidden" id="tips-bars"></div>
+        </div>
         <div class="card room-card">
           <div class="room-row"><span class="label">Projektor</span><span id="room-screen"></span></div>
           <div class="room-row"><span class="label">Tablet</span><span id="room-seat"></span></div>
@@ -276,15 +299,22 @@
         <p id="over-reason"></p>
         <p class="muted" id="over-correct"></p>
         <p class="q-note hidden" id="over-note"></p>
+        <p class="hint" id="over-hint"></p>
         <div class="btn-row">
           <button type="button" class="btn btn--big" data-act="startFff">Nowe eliminacje</button>
           <button type="button" class="btn" data-act="assignPlayer">Wybierz gracza</button>
           <button type="button" class="btn btn--ghost" data-act="toLobby">Do lobby</button>
         </div>
       </div>
-      <div class="card hist-card">
-        <h2 class="label">Historia gry</h2>
-        <ol class="hist" id="over-hist"></ol>
+      <div class="over-side">
+        <div class="card hist-card">
+          <h2 class="label">Historia gry</h2>
+          <ol class="hist" id="over-hist"></ol>
+        </div>
+        <div class="card lb-card hidden" id="over-lb">
+          <h2 class="label">Najlepsi typerzy</h2>
+          <ol class="lb" id="over-lb-list"></ol>
+        </div>
       </div>
     </section>
 

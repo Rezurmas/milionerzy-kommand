@@ -109,26 +109,46 @@
       b.type = 'button';
       b.dataset.testid = 'pick-' + p.id;
       b.setAttribute('data-testid', 'pick-' + p.id);
-      const d = el('span', 'dot' + (p.connected ? ' is-on' : ''));
+      const d = el('span', 'dot' + (p.connected ? ' is-on' : '') + (p.noDevice ? ' dot--nodev' : ''));
       b.appendChild(d);
       b.appendChild(el('span', 'pick-name', p.name));
       if (p.played) b.appendChild(el('span', 'tag', 'już grał'));
-      if (!p.connected) b.appendChild(el('span', 'tag tag--off', 'rozłączony'));
+      if (p.noDevice) b.appendChild(el('span', 'tag tag--nodev', 'bez telefonu'));
+      else if (!p.connected) b.appendChild(el('span', 'tag tag--off', 'rozłączony'));
       b.addEventListener('click', () => modalResolve && modalResolve(p.id));
       box.appendChild(b);
     }
     return modal({ title, body: box, hideYes: true, no: 'Anuluj' });
   }
 
-  function promptName(current) {
+  function promptName(current, opts) {
+    const o = opts || {};
+    const box = el('div');
     const inp = el('input', 'modal-input');
     inp.type = 'text';
     inp.maxLength = 20;
     inp.value = current;
-    inp.setAttribute('data-testid', 'rename-input');
-    inp.setAttribute('aria-label', 'Nowe imię');
+    inp.setAttribute('data-testid', o.testid || 'rename-input');
+    inp.setAttribute('aria-label', 'Imię');
     inp.addEventListener('keydown', (e) => { if (e.key === 'Enter') { e.preventDefault(); $('modal-yes').click(); } });
-    return modal({ title: 'Zmień imię', text: 'Nowe imię (1–20 znaków):', body: inp, yes: 'Zapisz', onOpen: () => setTimeout(() => { inp.focus(); inp.select(); }, 0) });
+    box.appendChild(inp);
+    if (o.error) box.appendChild(el('p', 'modal-err', o.error));
+    return modal({ title: o.title || 'Zmień imię', text: o.text || 'Nowe imię (1–20 znaków):', body: box, yes: o.yes || 'Zapisz', onOpen: () => setTimeout(() => { inp.focus(); inp.select(); }, 0) });
+  }
+
+  // Okno z imieniem; przy błędzie imienia (BAD_NAME) pyta ponownie z komunikatem.
+  async function askName(type, current, extra, opts) {
+    let name = current;
+    let error = null;
+    for (;;) {
+      const v = await promptName(name, Object.assign({}, opts, { error }));
+      if (typeof v !== 'string' || !v.trim()) return;
+      name = v.trim();
+      if (type === 'rename' && name === current) return;
+      const ack = await act(type, Object.assign({ name }, extra), { quietCodes: ['BAD_NAME'] });
+      if (!ack || ack.ok || ack.error !== 'BAD_NAME') return ack;
+      error = ack.message || 'Wybierz inne imię.';
+    }
   }
 
   function confirmDlg(title, text, yes, danger) { return modal({ title, text, yes, danger: danger !== false }); }
@@ -136,15 +156,37 @@
   // ---------- Wysyłanie akcji ----------
   function busy() { return pending > 0 || awaitState; }
 
-  async function act(type, data) {
+  // Czytelne komunikaty dla błędów, które serwer opisuje zbyt ogólnie albo bez kontekstu.
+  const ERR_HINT = {
+    BAD_NAME: 'Wybierz inne imię (1–20 znaków, z literą lub cyfrą, bez wulgaryzmów).',
+    NO_TIE: 'Nie ma już remisu – zwycięzca jest wybrany.',
+    NOT_CONNECTED: 'Ten uczeń nie jest teraz połączony – wybierz kogoś innego.',
+    HOT_SEAT: 'Gracza w fotelu nie można usunąć.',
+    FULL: 'Gra ma już maksymalną liczbę uczestników.',
+    RATE_LIMIT: 'Za dużo prób naraz – odczekaj chwilę.',
+    REVEALING: 'Poczekaj – trwa odkrywanie odpowiedzi.',
+    LIFELINE_ACTIVE: 'Najpierw zakończ trwające koło ratunkowe.',
+    OFFLINE: 'Brak połączenia z serwerem – akcja nie została wysłana.',
+    TIMEOUT: 'Serwer nie odpowiada – spróbuj jeszcze raz.',
+  };
+  function errText(ack) {
+    if (!ack) return 'Nie udało się wykonać akcji.';
+    return ack.message || ERR_HINT[ack.error] || 'Nie udało się wykonać akcji (' + (ack.error || 'błąd') + ').';
+  }
+
+  async function act(type, data, opts) {
     if (!conn || busy()) return null;
     pending++;
     render();
     const ack = await conn.action(type, data);
     pending--;
     if (!ack || !ack.ok) {
-      toast((ack && ack.message) || 'Nie udało się wykonać akcji.', 'err');
-    } else if (type !== 'pair' && type !== 'unpair' && type !== 'lockJoin' && type !== 'rename') {
+      if (!(opts && opts.quietCodes && ack && opts.quietCodes.includes(ack.error))) toast(errText(ack), 'err');
+    } else if (type === 'removeDisconnected') {
+      toast(ack.removed ? 'Usunięto rozłączonych: ' + ack.removed + '.' : 'Nie było kogo usunąć.', 'ok');
+    } else if (type === 'addPlayer') {
+      toast('Dodano ucznia bez telefonu: ' + (data && data.name) + '.', 'ok');
+    } else if (type !== 'pair' && type !== 'unpair' && type !== 'lockJoin' && type !== 'rename' && type !== 'rules') {
       // stan po akcji przychodzi zaraz po ack – do tego czasu przyciski zostają zablokowane
       awaitState = true;
       clearTimeout(awaitTimer);
@@ -174,6 +216,10 @@
         const nm = b.dataset.role === 'screen' ? 'projektor' : 'tablet';
         return confirmDlg('Odłączyć ' + nm + '?', 'Urządzenie pokaże nowy kod parowania – trzeba będzie je połączyć ponownie.', 'Odłącz');
       }
+      case 'removeDisconnected': {
+        const n = disconnectedList(S).length;
+        return confirmDlg('Usunąć rozłączonych?', 'Z listy zniknie ' + n + ' ' + plural(n, 'rozłączony uczestnik', 'rozłączonych uczestników', 'rozłączonych uczestników') + '. Uczniowie bez telefonu i gracz w fotelu zostają. Kto wróci z tym samym telefonem, dołączy ponownie.', 'Usuń');
+      }
       case 'toLobby':
         return true;
       default:
@@ -187,6 +233,7 @@
       case 'select': return { letter: b.dataset.letter };
       case 'unpair': return { role: b.dataset.role };
       case 'lockJoin': return { locked: !(S0.game && S0.game.joinLocked) };
+      case 'rules': return { on: !S0.showRules };
       case 'phoneStart': {
         if (b.dataset.live) return {};
         const v = $('phone-friend').value;
@@ -206,7 +253,7 @@
     if (b.dataset.ui) return runUi(b.dataset.ui, b);
     const type = b.dataset.act;
     if (type === 'assignPlayer') {
-      const list = (S.players || []).slice().sort((x, y) => (x.played - y.played) || (y.connected - x.connected));
+      const list = (S.players || []).slice().sort((x, y) => (x.played - y.played) || ((y.connected || y.noDevice) - (x.connected || x.noDevice)));
       const id = await pickPlayer('Kto siada na gorącym fotelu?', list);
       if (id) act('assignPlayer', { playerId: id });
       return;
@@ -220,8 +267,7 @@
     if (type === 'rename') {
       const p = playerById(b.dataset.player);
       if (!p) return;
-      const name = await promptName(p.name);
-      if (typeof name === 'string' && name.trim() && name.trim() !== p.name) act('rename', { playerId: p.id, name: name.trim() });
+      await askName('rename', p.name, { playerId: p.id });
       return;
     }
     if (!(await confirmFor(type, b))) return;
@@ -229,6 +275,14 @@
   }
 
   function runUi(ui, b) {
+    if (ui === 'addPlayer') {
+      askName('addPlayer', '', {}, {
+        title: 'Uczeń bez telefonu',
+        text: 'Imię ucznia, który nie ma telefonu. Może zagrać w fotelu (wybierz go „ręcznie”), nie bierze udziału w eliminacjach ani głosowaniu.',
+        yes: 'Dodaj', testid: 'add-name-input',
+      });
+      return;
+    }
     if (ui === 'useRequest') {
       const r = S.round;
       if (!r || !r.request) return;
@@ -355,7 +409,11 @@
     const q = st.round && st.round.question;
     return !!q && ((st.phase === 'Q_ANSWERS' && q.shownCount === 4) || st.phase === 'Q_SELECTED');
   }
-  function eligible(st) { return (st.players || []).filter((p) => !p.played && p.connected).length; }
+  function eligible(st) { return (st.players || []).filter((p) => !p.played && p.connected && !p.noDevice).length; }
+  function disconnectedList(st) {
+    const hot = st && st.round && st.round.player ? st.round.player.id : null;
+    return ((st && st.players) || []).filter((p) => !p.connected && !p.noDevice && p.id !== hot);
+  }
   function lifeOk(st, kind) {
     const r = st.round;
     return canPick(st) && r.lifelines[kind] === 'available' && st.game.lifelines.includes(kind) && !lifeBusy(r);
@@ -368,7 +426,9 @@
     const r = st.round;
     const q = r && r.question;
     switch (type) {
-      case 'pair': case 'unpair': case 'lockJoin': case 'kick': case 'rename': case 'endGame': return true;
+      case 'pair': case 'unpair': case 'lockJoin': case 'kick': case 'rename': case 'endGame': case 'rules': return true;
+      case 'removeDisconnected': return disconnectedList(st).length > 0;
+      case 'drawTie': return ph === 'FFF_RESULTS' && !!st.fff && !!st.fff.tie;
       case 'startFff': return AFTER_ROUND.includes(ph) && eligible(st) > 0;
       case 'closeFff': return ph === 'FFF_QUESTION';
       case 'confirmWinner': {
@@ -411,6 +471,7 @@
       return lifeOk(st, kind);
     }
     if (ui === 'pickFff') return st.phase === 'FFF_RESULTS';
+    if (ui === 'addPlayer') return st.phase !== 'ENDED';
     return true;
   }
 
@@ -423,7 +484,7 @@
       case 'FFF_QUESTION': return ['closeFff'];
       case 'FFF_RESULTS':
         if (allowed('confirmWinner', st)) return ['confirmWinner'];
-        return st.fff && st.fff.tie ? null : ['startFff']; // remis: prowadzący wybiera sam
+        return st.fff && st.fff.tie ? ['drawTie'] : ['startFff']; // remis: losowanie (albo wybór z listy)
       case 'INTRO_PLAYER': return ['startRound'];
       case 'Q_READY': return ['showQuestion'];
       case 'Q_SHOWN': return ['showAnswer'];
@@ -508,10 +569,72 @@
     else if (view === 'v-q') renderQuestion(st);
     else if (view === 'v-over') renderOver(st);
     else if (view === 'v-ended') renderHist($('ended-hist'), st.history);
+    renderRulesBtns(st);
+    const hint = hintFor(st);
+    for (const id of ['lobby-hint', 'fff-hint', 'intro-hint', 'q-hint', 'over-hint']) $(id).textContent = hint;
     updateButtons(st);
     syncTestIds();
     tick();
     requestAnimationFrame(fitAll);
+  }
+
+  function renderRulesBtns(st) {
+    for (const b of document.querySelectorAll('.btn-rules')) {
+      if (b.closest('#q-rules')) continue;
+      b.textContent = st.showRules ? 'Schowaj zasady z projektora' : 'Zasady na projektorze';
+      b.classList.toggle('is-on', !!st.showRules);
+      b.setAttribute('aria-pressed', st.showRules ? 'true' : 'false');
+    }
+  }
+
+  // Jedna linijka podpowiedzi „co powiedzieć” zależna od fazy.
+  function hintFor(st) {
+    const r = st.round;
+    const q = r && r.question;
+    const ladder = st.game.ladder;
+    const step = r ? ladder[r.level - 1] : null;
+    const t = r && r.tips;
+    switch (st.phase) {
+      case 'LOBBY':
+        if (!(st.players || []).length) return 'Pokaż QR lub PIN i poczekaj, aż uczniowie dołączą.';
+        return st.history.length ? 'Pogratuluj poprzedniemu graczowi i zaproś salę do kolejnych eliminacji.' : 'Gdy wszyscy dołączą, zablokuj dołączanie i wyjaśnij zasady (możesz je pokazać na projektorze).';
+      case 'FFF_QUESTION': return 'Przeczytaj pytanie eliminacyjne i odliczaj na głos ostatnie sekundy.';
+      case 'FFF_RESULTS':
+        if (st.fff && st.fff.tie) return 'Remis! Kliknij „Losuj spośród remisujących” – projektor pokaże losowanie.';
+        return 'Poczekaj, aż projektor pokaże wyniki, i ogłoś zwycięzcę.';
+      case 'INTRO_PLAYER': return 'Przedstaw gracza i zapytaj, skąd jest i czym się interesuje. Przypomnij koła ratunkowe.';
+      case 'Q_READY':
+        return (step && step.safe ? 'To pytanie gwarantowane – po nim ' + money(step.amount) + ' zostaje na pewno. ' : '') + 'Przeczytaj pytanie na głos, zanim je pokażesz.';
+      case 'Q_SHOWN': return 'Przeczytaj pytanie, potem pokazuj odpowiedzi po kolei.';
+      case 'Q_ANSWERS':
+        if (q.shownCount < 4) return 'Czytaj odpowiedzi jedna po drugiej – każdą pokaż, gdy ją wymawiasz.';
+        if (r.audience && r.audience.status === 'voting') return 'Publiczność głosuje – skomentuj, ilu już zagłosowało.';
+        if (r.phone && r.phone.status === 'ringing') return 'Gracz rozmawia z przyjacielem – pilnuj czasu.';
+        if (q.proposal) return 'Gracz wskazał ' + q.proposal + ' na tablecie – dopytaj i zaakceptuj albo zaznacz sam.';
+        return 'Czekamy na odpowiedź gracza – zaznacz A–D (klawisze 1–4).' + (t && t.count ? ' Sala typuje: ' + t.count + ' z ' + t.eligible + '.' : '');
+      case 'Q_SELECTED':
+        if (lifeBusy(r)) return 'Koło ratunkowe trwa – poczekaj na wynik.';
+        return 'Zapytaj: „Czy to Twoja ostateczna odpowiedź?” Po błędzie zostaje ' + money(r.winnings.ifWrong) + '.';
+      case 'Q_LOCKED': {
+        if (st.revealing) return 'Cisza na sali… zaraz wynik.';
+        const top = tipTop(t);
+        return 'Ostateczna odpowiedź! Zbuduj napięcie' + (top ? ' – sala stawiała na ' + top.l + ' (' + top.v + '%)' : '') + ', potem ODKRYJ.';
+      }
+      case 'Q_REVEAL': {
+        const ok = r.result && r.result.ok;
+        const note = r.result && r.result.note ? 'Przeczytaj ciekawostkę. ' : '';
+        if (!ok) return note + 'Pociesz gracza – zabiera ' + money(r.winnings.ifWrong) + '. Poproś o brawa.';
+        return note + (r.level >= ladder.length ? 'Milion! Poproś salę o owacje.' : 'Pogratuluj! Teraz gra o ' + money(ladder[r.level].amount) + '.');
+      }
+      case 'GAME_OVER': case 'WIN': return 'Podziękuj graczowi i poproś o brawa. Potem nowe eliminacje albo wybór gracza.';
+      default: return '';
+    }
+  }
+  function tipTop(t) {
+    if (!t || !t.percent) return null;
+    let best = null;
+    for (const l of LETTERS) if (!best || (t.percent[l] || 0) > best.v) best = { l, v: t.percent[l] || 0 };
+    return best && best.v > 0 ? best : null;
   }
 
   function renderHeader(st) {
@@ -521,7 +644,7 @@
     $('dev-screen').querySelector('.dot').classList.toggle('is-on', !!d.screen);
     $('dev-seat').querySelector('.dot').classList.toggle('is-on', !!d.seat);
     const players = st.players || [];
-    const on = players.filter((p) => p.connected).length;
+    const on = players.filter((p) => p.connected || p.noDevice).length;
     $('h-count').textContent = on + '/' + players.length;
     $('dev-players').querySelector('.dot').classList.toggle('is-on', on > 0);
     $('dev-players').title = 'Uczestnicy: ' + on + ' połączonych z ' + players.length;
@@ -567,15 +690,17 @@
     clear(list);
     const players = st.players || [];
     const hot = hotSeatId();
-    $('people-count').textContent = '(' + players.filter((p) => p.connected).length + '/' + players.length + ')';
+    $('people-count').textContent = '(' + players.filter((p) => p.connected || p.noDevice).length + '/' + players.length + ')';
     show($('people-empty'), players.length === 0);
     for (const p of players) {
-      const li = el('li', 'person' + (p.connected ? '' : ' person--off'));
-      li.appendChild(el('span', 'dot' + (p.connected ? ' is-on' : '')));
+      const li = el('li', 'person' + (p.connected || p.noDevice ? '' : ' person--off'));
+      li.appendChild(el('span', 'dot' + (p.connected ? ' is-on' : '') + (p.noDevice ? ' dot--nodev' : '')));
       li.appendChild(el('span', 'p-name', p.name));
+      // najwyżej jeden znacznik, żeby wiersz się mieścił
       if (p.id === hot && st.round && ['INTRO_PLAYER', ...Q_PHASES].includes(st.phase)) li.appendChild(el('span', 'tag tag--gold', 'w fotelu'));
-      else if (p.played) li.appendChild(el('span', 'tag', 'już grał'));
-      if (!p.connected) li.appendChild(el('span', 'tag tag--off', 'rozłączony'));
+      else if (p.noDevice) li.appendChild(el('span', 'tag tag--nodev', p.played ? 'grał · bez tel.' : 'bez telefonu'));
+      else if (p.played) li.appendChild(el('span', 'tag' + (p.connected ? '' : ' tag--off'), p.connected ? 'już grał' : 'grał · rozł.'));
+      else if (!p.connected) li.appendChild(el('span', 'tag tag--off', 'rozłączony'));
       const rn = el('button', 'btn btn--ghost btn--sm', 'Imię');
       rn.type = 'button';
       rn.dataset.act = 'rename';
@@ -594,6 +719,21 @@
     const locked = !!(st.game && st.game.joinLocked);
     lb.textContent = locked ? 'Odblokuj dołączanie' : 'Zablokuj dołączanie';
     lb.classList.toggle('btn--danger', locked);
+    const n = disconnectedList(st).length;
+    $('rmdis-btn').textContent = n ? 'Usuń rozłączonych (' + n + ')' : 'Usuń rozłączonych';
+  }
+
+  function renderLeaderboard(card, ol, st) {
+    const lb = st.leaderboard || [];
+    show(card, lb.length > 0);
+    clear(ol);
+    lb.forEach((x) => {
+      const li = el('li');
+      li.appendChild(el('span', 'lb-name', x.name));
+      li.appendChild(el('span', 'lb-meta', x.hits + ' traf.' + (x.bestStreak > 1 ? ' · seria ' + x.bestStreak : '')));
+      li.appendChild(el('b', 'lb-pts', x.points + ' pkt'));
+      ol.appendChild(li);
+    });
   }
 
   function renderLobby(st) {
@@ -607,6 +747,7 @@
     $('lobby-eligible').textContent = n > 0
       ? 'Do eliminacji: ' + n + ' ' + plural(n, 'osoba', 'osoby', 'osób') + ' (połączeni, jeszcze nie grali).'
       : (st.players || []).length ? 'Nikt nie może wziąć udziału w eliminacjach – wybierz gracza ręcznie.' : 'Czekamy na uczestników.';
+    renderLeaderboard($('lobby-lb'), $('lobby-lb-list'), st);
     show($('lobby-hist'), st.history.length > 0);
     renderHist($('lobby-hist-list'), st.history);
   }
@@ -666,7 +807,7 @@
     clear(list);
     const chosen = fffChoice || (f.tie ? null : f.winnerId);
     const top = res.filter((x) => x.ok);
-    const tieIds = f.tie && top.length ? top.filter((x) => x.timeMs - top[0].timeMs <= 100).map((x) => x.playerId) : [];
+    const tieIds = f.tie ? (f.tieCandidates || []) : [];
     show($('fff-tie'), !!f.tie);
     if (!res.length) list.appendChild(el('li', 'muted', 'Nikt nie odpowiedział.'));
     res.forEach((x, i) => {
@@ -679,7 +820,9 @@
       b.appendChild(el('span', 'fr-name', x.name));
       b.appendChild(el('span', 'fr-time', fmtTime(x.timeMs)));
       b.appendChild(el('span', 'fr-ok', x.ok ? '✓' : '✗'));
-      if (x.playerId === f.winnerId && !f.tie) b.appendChild(el('span', 'tag tag--gold', 'najszybszy'));
+      if (x.connected === false) b.appendChild(el('span', 'tag tag--off', 'rozłączony'));
+      if (tieIds.includes(x.playerId)) b.appendChild(el('span', 'tag tag--gold', 'remis'));
+      if (x.playerId === f.winnerId && !f.tie) b.appendChild(el('span', 'tag tag--gold', 'zwycięzca'));
       if (x.playerId === chosen) b.appendChild(el('span', 'tag tag--sel', 'wybrany'));
       li.appendChild(b);
       list.appendChild(li);
@@ -688,8 +831,11 @@
     $('confirm-winner').textContent = chosen ? 'Zatwierdź: ' + cname : 'Zatwierdź zwycięzcę';
     $('fff-res-hint').textContent = !top.length
       ? 'Nikt nie odpowiedział poprawnie – zadaj kolejne pytanie eliminacyjne albo wybierz gracza.'
-      : f.tie ? 'Czasy różnią się o mniej niż 0,1 s – kliknij, kogo zapraszasz na fotel.' : 'Kliknij wiersz, żeby wybrać innego gracza.';
+      : f.tie ? 'Czasy różnią się o mniej niż 0,1 s – wylosuj zwycięzcę spośród remisujących albo kliknij wiersz.' : 'Kliknij wiersz, żeby wybrać innego gracza.';
+    show(visibleBtnIn('fff-res', 'drawTie'), !!f.tie);
   }
+
+  function visibleBtnIn(id, type) { return $(id).querySelector('[data-act="' + type + '"]'); }
 
   function renderIntro(st) {
     const r = st.round;
@@ -710,7 +856,8 @@
       if (n === lvl) cls += won ? ' is-won' : ' is-current';
       const d = el('div', cls);
       d.appendChild(el('span', 'n', String(n)));
-      d.appendChild(el('span', 'amt', money(step.amount) + (step.safe ? ' ★' : '')));
+      d.appendChild(el('span', 'star', step.safe ? '★' : ''));
+      d.appendChild(el('span', 'amt', money(step.amount)));
       box.appendChild(d);
     });
   }
@@ -742,14 +889,14 @@
     const revealed = ph === 'Q_REVEAL' && res;
     for (const l of LETTERS) {
       const box = $('qa-' + l);
-      let cls = 'lz lz--sm q-ans';
+      let cls = 'lz lz--sm lz--mark q-ans';
       let tag = '';
       const idx = LETTERS.indexOf(l);
       if (q) {
         const removed = q.removed.includes(l);
         if (removed) { cls += ' lz--dim'; tag = 'usunięta 50:50'; }
-        else if (revealed && res.correct === l) { cls += ' lz--correct'; tag = '✓ poprawna'; }
-        else if (revealed && q.selected === l) { cls += ' lz--wrong'; tag = '✗ zaznaczona'; }
+        else if (revealed && res.correct === l) { cls += ' lz--correct'; tag = 'poprawna'; }
+        else if (revealed && q.selected === l) { cls += ' lz--wrong'; tag = 'zaznaczona'; }
         else if (q.locked && q.selected === l) { cls += ' lz--locked'; tag = 'ostateczna'; }
         else if (q.selected === l) { cls += ' lz--selected'; tag = 'zaznaczona'; }
         else if (q.proposal === l) { cls += ' lz--proposal'; }
@@ -765,7 +912,7 @@
     const sec = $('q-secret');
     const stxt = $('q-secret-text');
     sec.className = 'q-secret';
-    if (st.revealing) { sec.classList.add('is-revealing'); stxt.textContent = 'Odkrywanie… serwer sprawdza odpowiedź'; }
+    if (st.revealing) { sec.classList.add('is-revealing'); stxt.textContent = 'Odkrywanie – serwer sprawdza odpowiedź'; }
     else if (revealed) {
       const ok = res.ok === true;
       sec.classList.add(ok ? 'is-ok' : 'is-bad');
@@ -790,6 +937,15 @@
       b.classList.toggle('is-prop', !!(q && q.proposal === l));
     }
 
+    // ostrzeżenia: powtórzone pytanie, zasady wciąż na projektorze
+    show($('q-repeat'), !!r.questionRepeated && BEFORE_LOCK.includes(ph));
+    show($('q-rules'), !!st.showRules);
+    // najdłuższy stan pytania: czekamy, aż prowadzący zaznaczy odpowiedź gracza
+    const waitSel = !!q && ph === 'Q_ANSWERS' && q.shownCount === 4 && !q.proposal && !lifeBusy(r) && !st.revealing;
+    $('grp-select').classList.toggle('is-next', waitSel);
+    $('sel-lbl').textContent = waitSel ? '2. Zaznacz A–D (1–4)' : '2. Zaznacz';
+
+    renderTips(st);
     renderLifelines(st);
     renderLadder($('h-ladder'), st);
     $('w-current').textContent = money(r.winnings.current);
@@ -798,6 +954,24 @@
     const room = roomText(st);
     $('room-screen').textContent = room.screen;
     $('room-seat').textContent = room.seat;
+  }
+
+  function renderTips(st) {
+    const t = st.round.tips;
+    const card = $('tips-card');
+    show(card, !!t);
+    if (!t) return;
+    const bars = $('tips-bars');
+    if (t.percent) {
+      $('tips-label').textContent = 'Głos sali';
+      $('tips-count').textContent = t.count + ' ' + plural(t.count, 'typ', 'typy', 'typów');
+      show(bars, true);
+      drawBars(bars, t.percent, (st.round.question && st.round.question.removed) || []);
+    } else {
+      $('tips-label').textContent = t.open ? 'Sala typuje' : t.count ? 'Typowanie zamknięte' : 'Typowanie sali';
+      $('tips-count').textContent = t.open || t.count ? t.count + ' z ' + t.eligible : 'po pokazaniu odpowiedzi';
+      show(bars, false);
+    }
   }
 
   function friendOptions(st) {
@@ -956,7 +1130,8 @@
     const win = st.phase === 'WIN';
     $('over-label').textContent = win ? 'Wygrana!' : 'Koniec rundy';
     $('over-name').textContent = r ? r.player.name : '';
-    $('over-amount').textContent = f ? money(f.amount) : '';
+    // kwota z winnings.current (w GAME_OVER/WIN = final.amount)
+    $('over-amount').textContent = r ? money(r.winnings.current) : '';
     $('over-reason').textContent = f ? (REASONS[f.reason] || '') + (f.reason !== 'win' ? ' Ostatnie pytanie: nr ' + r.level + '.' : '') : '';
     const res = r && r.result;
     const q = r && r.question;
@@ -967,6 +1142,7 @@
     show(note, !!(res && res.note));
     if (res && res.note) { clear(note); note.appendChild(el('b', 'gold', 'Ciekawostka: ')); note.appendChild(document.createTextNode(res.note)); }
     renderHist($('over-hist'), st.history);
+    renderLeaderboard($('over-lb'), $('over-lb-list'), st);
   }
 
   // ---------- Liczniki (zawsze deadline − Milion.now()) ----------
@@ -999,9 +1175,11 @@
   // ---------- Połączenie ----------
   function setStatus(s) {
     status = s;
-    const on = s === 'online';
+    const on = s === 'online' || s === 'weak';
     $('dev-conn').querySelector('.dot').classList.toggle('is-on', on);
-    $('conn-text').textContent = on ? 'Online' : s === 'offline' ? 'Offline' : 'Łączenie…';
+    $('dev-conn').querySelector('.dot').classList.toggle('is-weak', s === 'weak');
+    $('conn-text').textContent = s === 'online' ? 'Online' : s === 'weak' ? 'Słabe połączenie' : s === 'offline' ? 'Offline' : 'Łączenie…';
+    $('dev-conn').title = s === 'weak' ? 'Serwer odpowiada z opóźnieniem – akcje mogą dochodzić wolniej.' : '';
     show($('conn-badge'), s === 'offline' || (s === 'connecting' && S != null));
   }
 
@@ -1036,7 +1214,11 @@
     },
     onFx: (fx) => {
       if (!fx) return;
-      if (fx.type === 'lifelineRequest') toast('Gracz prosi o koło: ' + (LIFE_NAMES[fx.lifeline] || fx.lifeline), 'warn');
+      if (fx.type === 'tieDraw') {
+        const w = (fx.candidates || []).find((c) => c.id === fx.winnerId);
+        toast('Wylosowano: ' + (w ? w.name : '?') + '. Poczekaj na losowanie na projektorze i zatwierdź.', 'ok');
+      } else if (fx.type === 'safeReached') toast('Kwota gwarantowana: ' + money(fx.amount) + '!', 'ok');
+      else if (fx.type === 'lifelineRequest') toast('Gracz prosi o koło: ' + (LIFE_NAMES[fx.lifeline] || fx.lifeline), 'warn');
       else if (fx.type === 'phoneAnswered') toast('Przyjaciel odpowiedział.', 'ok');
     },
     onKicked: (msg) => {

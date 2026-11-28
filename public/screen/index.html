@@ -44,6 +44,10 @@
             <div class="board-title">Dotychczasowe wyniki</div>
             <ol class="board-list" id="lobbyBoardList"></ol>
           </div>
+          <div class="board hidden" id="lobbyLb">
+            <div class="board-title">Najlepsi typerzy</div>
+            <ol class="board-list" id="lobbyLbList"></ol>
+          </div>
         </div>
       </section>
 
@@ -89,7 +93,7 @@
       <section class="layer" id="L-game" aria-label="Pytanie">
         <div class="g-main">
           <div class="g-head">
-            <div class="g-player"><span class="lbl">Na gorącym fotelu</span><span class="g-player-name" id="gPlayer"></span></div>
+            <div class="g-player"><span class="lbl">Na gorącym fotelu</span><span class="g-player-name" id="gPlayer"></span><span class="g-tips hidden" id="gTips"></span></div>
             <div class="lz lz--gold g-plate" id="gPlate"><div class="lz-in"><span class="g-plate-lbl" id="gPlateLbl"></span><span class="g-plate-amt" id="gPlateAmt"></span></div></div>
           </div>
 
@@ -98,6 +102,10 @@
             <div class="lbl lbl--xl">Gracz</div>
             <div class="intro-name" id="introName"></div>
             <div class="intro-sub">siada na gorącym fotelu</div>
+            <div class="board lb-board lb-intro" id="introLb">
+              <div class="board-title">Najlepsi typerzy</div>
+              <ol class="board-list" id="introLbList"></ol>
+            </div>
           </div>
           <div class="g-card ready-card" id="readyCard">
             <div class="ready-no" id="readyNo"></div>
@@ -106,11 +114,18 @@
             <div class="ready-note" id="readyNote"></div>
           </div>
           <div class="g-card final-card" id="finalCard">
-            <div class="final-name" id="finalName"></div>
-            <div class="final-wins">wygrywa</div>
-            <div class="final-amt" id="finalAmt"></div>
-            <div class="final-reason" id="finalReason"></div>
+            <div class="final-main">
+              <div class="final-name" id="finalName"></div>
+              <div class="final-wins" id="finalWins">wygrywa</div>
+              <div class="final-amt" id="finalAmt"></div>
+              <div class="final-reason" id="finalReason"></div>
+            </div>
+            <div class="board lb-board hidden" id="finalLb">
+              <div class="board-title">Najlepsi typerzy</div>
+              <ol class="board-list" id="finalLbList"></ol>
+            </div>
           </div>
+          <div class="safe-banner" id="safeBanner"><div class="safe-lbl">★ Kwota gwarantowana ★</div><div class="safe-amt" id="safeAmt"></div><div class="safe-sub">tych pieniędzy już nie stracisz</div></div>
 
           <!-- nakładki kół i obrazek pytania -->
           <div class="g-over" id="gOver">
@@ -119,6 +134,10 @@
               <div class="ov-head"><span class="ov-title">Pytanie do publiczności</span><span class="ov-clock" id="audClock"></span></div>
               <div class="aud-bars" id="audBars"></div>
               <div class="ov-foot" id="audFoot"></div>
+            </div>
+            <div class="ov ov-tips frame-box" id="ovTips">
+              <div class="ov-head"><span class="ov-title">Głos sali</span><span class="ov-sub" id="tipsSub"></span></div>
+              <div class="aud-bars tip-bars" id="tipBars"></div>
             </div>
             <div class="ov ov-phone frame-box" id="ovPhone">
               <div class="ov-head"><span class="ov-title">Telefon do przyjaciela</span></div>
@@ -160,12 +179,31 @@
       <section class="layer" id="L-ended" aria-label="Koniec gry">
         <img class="logo logo--lobby" src="/assets/logo.svg" alt="Droga do Miliona">
         <div class="ended-title">Dziękujemy za grę!</div>
-        <div class="board board--ended hidden" id="endBoard">
-          <div class="board-title">Wyniki</div>
-          <ol class="board-list" id="endBoardList"></ol>
+        <div class="ended-grid">
+          <div class="board board--ended hidden" id="endBoard">
+            <div class="board-title">Gracze na fotelu</div>
+            <ol class="board-list" id="endBoardList"></ol>
+          </div>
+          <div class="board board--ended hidden" id="endPodium">
+            <div class="board-title">Najlepsi typerzy</div>
+            <div class="podium" id="podium"></div>
+            <ol class="board-list lb-rest" id="endLbRest"></ol>
+          </div>
         </div>
       </section>
 
+      <div class="rules" id="rules" aria-label="Zasady gry">
+        <div class="rules-box frame-box">
+          <div class="title-gold title-center">Zasady gry</div>
+          <ol class="rules-list">
+            <li><b>Dołącz:</b> zeskanuj kod QR albo wejdź na <span class="r-hl" id="rJoin"></span> i wpisz PIN <span class="r-hl" id="rPin"></span>.</li>
+            <li><b>Eliminacje:</b> najszybsza w pełni poprawna odpowiedź na telefonie daje miejsce na gorącym fotelu.</li>
+            <li><b>Drabinka:</b> <span id="rLadder"></span> <span id="rSafe"></span></li>
+            <li><b>Koła ratunkowe:</b> <span id="rLifelines"></span></li>
+            <li><b>Publiczność typuje:</b> zanim gracz zaznaczy odpowiedź, obstaw ją na telefonie. Trafienie = 10 pkt × numer pytania. Najlepsi typerzy trafiają na ekran.</li>
+          </ol>
+        </div>
+      </div>
       <canvas id="confetti" width="1920" height="1080" aria-hidden="true"></canvas>
       <div class="kicked hidden" id="kicked"><div class="kicked-box"><div class="kicked-title">Projektor odłączony</div><div class="kicked-msg" id="kickedMsg"></div></div></div>
       <button type="button" class="start-show" id="startShow" data-testid="start-show">
@@ -173,6 +211,7 @@
         <span>Pełny ekran i dźwięk</span>
       </button>
       <div class="conn-badge hidden" id="connBadge" role="status">Brak połączenia – łączę ponownie…</div>
+      <div class="weak-badge hidden" id="weakBadge" role="status">słabe połączenie</div>
     </main>
   </div>
 

@@ -3,7 +3,6 @@
 html, body { height: 100%; }
 body {
   overflow: hidden;
-  background-attachment: scroll, scroll;   /* fixed na telefonach bywa ciężkie */
   -webkit-tap-highlight-color: transparent;
   touch-action: manipulation;
   overscroll-behavior: none;
@@ -28,8 +27,9 @@ button { touch-action: manipulation; -webkit-user-select: none; user-select: non
 .p-grow { flex: 1 1 auto !important; min-height: 0; }
 
 /* ---------- Teksty ---------- */
-.p-logo { display: flex; justify-content: center; position: relative; overflow: hidden; margin: 0 auto; max-width: 300px; width: 82%; }
-.p-logo img { display: block; width: 100%; height: auto; }
+.p-logo { display: flex; justify-content: center; position: relative; overflow: hidden; margin: 0 auto; width: min(300px, 82%); flex-shrink: 0; }
+/* logo w dowolnych proporcjach (też SVG bez width/height): szerokość pola, wysokość ≤ 18vh, proporcje zachowane */
+.p-logo img { display: block; width: 100%; height: auto; max-width: 100%; max-height: 18vh; object-fit: contain; }
 .p-logo--shine::after {
   content: ""; position: absolute; top: 0; bottom: 0; left: -60%; width: 40%;
   background: linear-gradient(100deg, rgba(255,255,255,0), rgba(255,240,200,.45), rgba(255,255,255,0));
@@ -104,10 +104,7 @@ button { touch-action: manipulation; -webkit-user-select: none; user-select: non
 .p-bar { height: 6px; background: rgba(255,255,255,.12); overflow: hidden; }
 .p-bar > i { display: block; height: 100%; width: 100%; background: linear-gradient(90deg, var(--c-rail), var(--c-gold-soft)); transform-origin: left center; transition: transform 250ms linear; }
 
-/* ---------- Pole z treścią rosnącą razem z tekstem ---------- */
-/* .lz-in w style.css jest absolutne (wysokość z min-height); tu wysokość wynika z tekstu */
-.lz--flow { display: flex; padding: var(--frame-w); min-height: 0; }
-.lz--flow > .lz-in { position: relative; inset: auto; flex: 1 1 auto; min-width: 0; }
+/* ---------- Pola (.lz--auto ze style.css – wysokość rośnie z treścią) ---------- */
 
 .p-q > .lz-in { padding: calc(12px * var(--k)) 16px; justify-content: center; text-align: center; }
 .p-q-text { margin: 0; font-size: calc(22px * var(--k)); font-weight: 700; line-height: 1.22; overflow-wrap: anywhere; }
@@ -116,8 +113,7 @@ button { touch-action: manipulation; -webkit-user-select: none; user-select: non
 .p-answers { display: flex; flex-direction: column; gap: calc(8px * var(--k)); }
 .p-answers > .rail-row { padding: 0 8px; }
 .p-ans { min-height: 56px; transition: background-color var(--t-fast) var(--ease-out), opacity var(--t-med) var(--ease-out); }
-/* gradient → kolor nie animuje się płynnie (mignięcie przezroczystości), więc bez przejścia tła */
-.p-ans > .lz-in { transition: color var(--t-fast); min-height: 52px; padding: calc(6px * var(--k)) 14px; font-size: calc(21px * var(--k)); line-height: 1.15; }
+.p-ans > .lz-in { min-height: 52px; padding: calc(6px * var(--k)) 14px; font-size: calc(21px * var(--k)); line-height: 1.15; }
 .p-ans .lz-text { overflow-wrap: anywhere; }
 .p-ans.is-empty { opacity: .45; }
 .p-ans.is-empty .lz-in > * { visibility: hidden; }
@@ -190,14 +186,22 @@ button { touch-action: manipulation; -webkit-user-select: none; user-select: non
 .p-tip-main { margin: 0; font-size: calc(18px * var(--k)); font-weight: 700; color: var(--c-text-2); }
 .p-tip-main.is-hit { color: #9FF0B5; font-size: calc(24px * var(--k)); }
 .p-tip-main.is-miss { color: #FFB4B4; font-size: calc(22px * var(--k)); }
+.p-tip-main.is-err { color: #FFB4B4; }
+.p-score-rank { font-size: 20px !important; font-weight: 700; color: var(--c-gold-soft); }
 .p-tipstat { margin: 0; font-size: 15px; letter-spacing: .06em; color: var(--c-muted); }
 .p-tipstat:empty, .p-tip-main:empty { display: none; }
 
 /* Wykres publiczności */
-.p-chart { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; height: calc(118px * var(--k)); padding: 8px 10px 0; background: rgba(5,8,36,.6); border: 1px solid var(--c-line-dim); }
+.p-chartbox { display: flex; flex-direction: column; gap: 2px; padding: 6px 10px 0; background: rgba(5,8,36,.6); border: 1px solid var(--c-line-dim); }
+.p-chartbox .label { font-size: 12px; }
+.p-chartbox--sala { border-style: dashed; }
+.p-chart { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; height: calc(104px * var(--k)); }
+.p-chart--sm { height: calc(84px * var(--k)); }
 .p-col { display: flex; flex-direction: column; align-items: center; justify-content: flex-end; gap: 2px; min-height: 0; }
 .p-col b { font-size: 16px; font-variant-numeric: tabular-nums; }
-.p-col i { display: block; width: 70%; min-height: 2px; background: linear-gradient(180deg, var(--c-gold-soft), var(--c-rail)); transition: height 400ms var(--ease-out); }
+.p-col i { display: block; width: 70%; min-height: 2px; background: linear-gradient(180deg, var(--c-frame), var(--c-panel)); transition: height 400ms var(--ease-out); }
+.p-col.is-mine i { background: linear-gradient(180deg, var(--c-gold-soft), var(--c-rail)); }
+.p-col.is-mine b { color: var(--c-gold); }
 .p-col span { font-weight: 700; color: var(--c-gold); font-size: 17px; padding-bottom: 2px; }
 .p-col.is-mine span::after { content: " ●"; font-size: 11px; vertical-align: middle; color: var(--c-gold-soft); }
 .p-col.is-gone { opacity: .35; }
@@ -238,7 +242,7 @@ button { touch-action: manipulation; -webkit-user-select: none; user-select: non
 .p-score-pts b { font-size: 44px; line-height: 1; }
 
 /* ---------- Pasek połączenia ---------- */
-.p-conn { top: max(8px, env(safe-area-inset-top)); white-space: nowrap; }
+.p-conn--weak { background: rgba(60,40,0,.85); border-color: var(--c-rail); color: var(--c-gold-soft); font-size: 13px; padding: 3px 10px; opacity: .9; }
 
 /* ---------- Mniejsze ekrany ---------- */
 @media (max-height: 680px) {
