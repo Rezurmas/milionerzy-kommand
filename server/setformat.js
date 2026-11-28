@@ -3,50 +3,12 @@
 // Wynik zawsze: { ok, data, errors: [ { path, message } ] }. Komunikaty nie zawierają treści pytań
 // (import „na ślepo” może je pokazać bez zdradzania zestawu).
 
-const LETTERS = ['A', 'B', 'C', 'D'];
-const LEVEL_MIN = 1;
-const LEVEL_MAX = 12;
-const LIMITS = {
-  name: 100,
-  question: 300,
-  answer: 120,
-  note: 400,
-  image: 500,
-  questions: 1000,
-  fff: 200,
-};
-// Gra wymaga co najmniej tylu pytań i eliminacji (PROTOKOL 2).
-const MIN_QUESTIONS = 12;
-const MIN_FFF = 1;
-
-const LIFELINES = ['fifty', 'audience', 'phone'];
-const DEFAULT_LADDER = [
-  { amount: 500, safe: false },
-  { amount: 1000, safe: true },
-  { amount: 2000, safe: false },
-  { amount: 5000, safe: false },
-  { amount: 10000, safe: false },
-  { amount: 20000, safe: false },
-  { amount: 40000, safe: true },
-  { amount: 75000, safe: false },
-  { amount: 125000, safe: false },
-  { amount: 250000, safe: false },
-  { amount: 500000, safe: false },
-  { amount: 1000000, safe: false },
-];
-const DEFAULT_SETTINGS = {
-  currency: 'zł',
-  lifelines: ['fifty', 'audience', 'phone'],
-  fffSeconds: 20,
-  audienceSeconds: 20,
-  phoneSeconds: 30,
-  audienceLive: true,
-  revealDelayMs: 2500,
-  sounds: true,
-};
-const LADDER_MIN = 3;
-const LADDER_MAX = 20;
-const AMOUNT_MAX = 1e9;
+// Stałe i limity – wspólne z silnikiem gry (server/rules.js).
+const {
+  LETTERS, LEVEL_MIN, LEVEL_MAX, LIMITS, MIN_QUESTIONS, MIN_FFF, LIFELINES,
+  DEFAULT_LADDER, DEFAULT_SETTINGS, LADDER_MIN, LADDER_MAX, AMOUNT_MIN, AMOUNT_MAX,
+  SETTING_RANGES, BOOL_SETTINGS, CURRENCY_MAX,
+} = require('./rules');
 
 const ID_RE = /^[A-Za-z0-9_-]{1,40}$/;
 
@@ -264,8 +226,8 @@ function validateGameConfig(input = {}) {
       input.ladder.forEach((s, i) => {
         const path = `ladder[${i}]`;
         if (!isObj(s)) { errors.push({ path, message: `Szczebel ${i + 1}: niepoprawny format.` }); return; }
-        const amount = intIn(s.amount, 1, AMOUNT_MAX);
-        if (amount === null) { errors.push({ path: `${path}.amount`, message: `Szczebel ${i + 1}: kwota musi być liczbą całkowitą od 1 do 1 000 000 000.` }); return; }
+        const amount = intIn(s.amount, AMOUNT_MIN, AMOUNT_MAX);
+        if (amount === null) { errors.push({ path: `${path}.amount`, message: `Szczebel ${i + 1}: kwota musi być liczbą całkowitą od ${AMOUNT_MIN} do 1 000 000 000.` }); return; }
         if (ladder.length && amount <= ladder[ladder.length - 1].amount) {
           errors.push({ path: `${path}.amount`, message: `Szczebel ${i + 1}: kwota musi być większa niż na szczeblu niżej.` });
         }
@@ -281,7 +243,7 @@ function validateGameConfig(input = {}) {
   const settings = { ...DEFAULT_SETTINGS, lifelines: DEFAULT_SETTINGS.lifelines.slice() };
   if (src.currency !== undefined) {
     const c = cleanText(src.currency);
-    if (c === null || c.length > 10) errors.push({ path: 'settings.currency', message: 'Waluta: najwyżej 10 znaków.' });
+    if (c === null || c.length > CURRENCY_MAX) errors.push({ path: 'settings.currency', message: `Waluta: najwyżej ${CURRENCY_MAX} znaków.` });
     else settings.currency = c;
   }
   if (src.lifelines !== undefined) {
@@ -289,19 +251,13 @@ function validateGameConfig(input = {}) {
       errors.push({ path: 'settings.lifelines', message: 'Koła ratunkowe: dozwolone fifty, audience, phone.' });
     } else settings.lifelines = LIFELINES.filter((x) => src.lifelines.includes(x));
   }
-  const nums = [
-    ['fffSeconds', 5, 120, 'Czas eliminacji (s)'],
-    ['audienceSeconds', 5, 120, 'Czas głosowania publiczności (s)'],
-    ['phoneSeconds', 10, 180, 'Czas telefonu (s)'],
-    ['revealDelayMs', 0, 10000, 'Suspens przed wynikiem (ms)'],
-  ];
-  for (const [key, min, max, label] of nums) {
+  for (const [key, [min, max, label]] of Object.entries(SETTING_RANGES)) {
     if (src[key] === undefined) continue;
     const n = intIn(src[key], min, max);
     if (n === null) errors.push({ path: `settings.${key}`, message: `${label}: liczba całkowita od ${min} do ${max}.` });
     else settings[key] = n;
   }
-  for (const key of ['audienceLive', 'sounds']) {
+  for (const key of BOOL_SETTINGS) {
     if (src[key] === undefined) continue;
     if (typeof src[key] !== 'boolean') errors.push({ path: `settings.${key}`, message: `${key}: wartość tak/nie.` });
     else settings[key] = src[key];
@@ -313,7 +269,6 @@ module.exports = {
   LETTERS, LEVEL_MIN, LEVEL_MAX, LIMITS, MIN_QUESTIONS, MIN_FFF,
   LIFELINES, DEFAULT_LADDER, DEFAULT_SETTINGS, LADDER_MIN, LADDER_MAX,
   validateSet,
-  normalizeSet: validateSet,
   playable,
   counts,
   validateGameConfig,

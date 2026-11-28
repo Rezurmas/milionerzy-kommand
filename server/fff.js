@@ -1,9 +1,10 @@
 'use strict';
 // Eliminacje („kto pierwszy”): ocena odpowiedzi, czas z korektą RTT, ranking, remis.
 // Moduł czysty – bez sieci i zegara; dane podaje game.js.
+const { LETTERS } = require('./rules');
 
-const LETTERS = ['A', 'B', 'C', 'D'];
-const RTT_SAMPLES = 7;   // ile ostatnich pomiarów RTT bierzemy do mediany
+const RTT_SAMPLES = 7;   // ile ostatnich pomiarów RTT bierzemy pod uwagę
+const RTT_CAP_MS = 600;  // korekta nie większa niż tyle (oszust może RTT tylko zawyżać)
 const TIE_MS = 100;      // różnica czasu, poniżej której (włącznie) mamy remis
 
 function median(values) {
@@ -13,16 +14,27 @@ function median(values) {
   return arr.length % 2 ? arr[mid] : (arr[mid - 1] + arr[mid]) / 2;
 }
 
-// Mediana z ostatnich 7 pomiarów, nie mniej niż 0.
-function rttOf(samples) {
-  if (!Array.isArray(samples) || !samples.length) return 0;
-  return Math.max(0, median(samples.slice(-RTT_SAMPLES)));
+// Dolny kwartyl (≈ minimum) ostatnich 7 pomiarów – bez limitu (do zapasu przy zamykaniu).
+function rttRaw(samples) {
+  if (!Array.isArray(samples)) return 0;
+  const arr = samples.slice(-RTT_SAMPLES).filter((v) => typeof v === 'number' && Number.isFinite(v) && v >= 0).sort((a, b) => a - b);
+  if (!arr.length) return 0;
+  return arr[Math.floor((arr.length - 1) / 4)];
 }
 
-// Czas gracza = odbiór − t0 − RTT/2 (nie mniej niż 0), w ms.
+// RTT użyte do korekty: dolny kwartyl, nie więcej niż 600 ms.
+function rttOf(samples) {
+  return Math.min(RTT_CAP_MS, rttRaw(samples));
+}
+
+// Czas gracza = odbiór − t0 − RTT (pytanie szło w dół, odpowiedź w górę), nie mniej niż 0.
 function answerTime(receivedAt, t0, rttSamples) {
-  const t = receivedAt - t0 - rttOf(rttSamples) / 2;
-  return Math.max(0, Math.round(t));
+  return Math.max(0, Math.round(receivedAt - t0 - rttOf(rttSamples)));
+}
+
+// Czy odpowiedź wysłano przed końcem: odbiór − RTT/2 ≤ deadline.
+function inTime(receivedAt, deadline, rttSamples) {
+  return receivedAt - rttOf(rttSamples) / 2 <= deadline;
 }
 
 // Sprawdza kształt odpowiedzi; zwraca znormalizowaną kopię albo null.
@@ -54,16 +66,17 @@ function isCorrect(question, answer) {
   return answer === question.correct;
 }
 
-// Ranking: tylko gracze, którzy nie grali w fotelu i mają połączenie.
+// Ranking: pomijamy tylko usuniętych i tych, którzy już grali w fotelu.
+// Rozłączeni po odpowiedzi zostają (connected: false) – decyzję podejmuje prowadzący.
 // answers: { [playerId]: { answer, timeMs, receivedAt } }, players: [{ id, name, played, connected }]
-// → { results: [{ playerId, name, timeMs, ok }], winnerId, tie }
+// → { results: [{ playerId, name, timeMs, ok, connected }], winnerId, tie, tieCandidates }
 function rank(question, answers, players) {
   const byId = new Map(players.map((p) => [p.id, p]));
   const rows = [];
   for (const [pid, a] of Object.entries(answers || {})) {
     const p = byId.get(pid);
-    if (!p || p.played || !p.connected) continue;
-    rows.push({ playerId: pid, name: p.name, timeMs: a.timeMs, ok: isCorrect(question, a.answer), _at: a.receivedAt || 0 });
+    if (!p || p.played) continue;
+    rows.push({ playerId: pid, name: p.name, timeMs: a.timeMs, ok: isCorrect(question, a.answer), connected: !!p.connected, _at: a.receivedAt || 0 });
   }
   rows.sort((x, y) => {
     if (x.ok !== y.ok) return x.ok ? -1 : 1;
@@ -71,11 +84,15 @@ function rank(question, answers, players) {
     if (x._at !== y._at) return x._at - y._at;
     return x.name.localeCompare(y.name, 'pl');
   });
-  const results = rows.map(({ playerId, name, timeMs, ok }) => ({ playerId, name, timeMs, ok }));
+  const results = rows.map(({ playerId, name, timeMs, ok, connected }) => ({ playerId, name, timeMs, ok, connected }));
   const good = results.filter((r) => r.ok);
   const winnerId = good.length ? good[0].playerId : null;
-  const tie = good.length > 1 && good[1].timeMs - good[0].timeMs <= TIE_MS;
-  return { results, winnerId, tie };
+  const tieCandidates = good.length > 1 ? good.filter((r) => r.timeMs - good[0].timeMs <= TIE_MS).map((r) => r.playerId) : [];
+  const tie = tieCandidates.length > 1;
+  return { results, winnerId, tie, tieCandidates: tie ? tieCandidates : [] };
 }
 
-module.exports = { LETTERS, RTT_SAMPLES, TIE_MS, median, rttOf, answerTime, normalizeAnswer, correctOf, isCorrect, rank };
+module.exports = {
+  LETTERS, RTT_SAMPLES, RTT_CAP_MS, TIE_MS,
+  median, rttRaw, rttOf, answerTime, inTime, normalizeAnswer, correctOf, isCorrect, rank,
+};
