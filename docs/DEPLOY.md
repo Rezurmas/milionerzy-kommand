@@ -62,7 +62,7 @@ LAN_IP=192.168.1.23 ADMIN_PASSWORD=haslo docker compose -f compose.local.yml up 
 ```
 Adresy: `http://192.168.1.23:3000/admin`, `/screen`, `/seat`, `/play`. QR pokazuje adres z `LAN_IP`. Zestawy pytań trzeba wtedy zaimportować lokalnie (eksport JSON z serwera → import na laptopie).
 
-Bez Dockera (Node 22.5+):
+Bez Dockera (Node 22.13+; na 22.5–22.12 zamiast `npm start` użyj `node --experimental-sqlite server/index.js`):
 ```sh
 npm ci --omit=dev
 PUBLIC_URL=http://192.168.1.23:3000 ADMIN_LOGIN=admin ADMIN_PASSWORD=haslo npm start

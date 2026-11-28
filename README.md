@@ -13,7 +13,7 @@ Klasowy teleturniej z drabinką do miliona, działający na serwerze pod własn�
 Dokumentacja: [plan](docs/PLAN.md) · [etapy i podział pracy](docs/ETAPY.md) · [protokół](docs/PROTOKOL.md) · [styl](docs/STYL.md) · [wdrożenie](docs/DEPLOY.md).
 
 ## Uruchomienie lokalne
-Wymaga Node.js 22.5+ (wbudowany SQLite).
+Wymaga Node.js 22.13+ (wbudowany SQLite). Na starszym Node 22 dodaj flagę: `node --experimental-sqlite server/index.js`.
 ```sh
 npm ci
 ADMIN_LOGIN=admin ADMIN_PASSWORD=haslo123 npm start

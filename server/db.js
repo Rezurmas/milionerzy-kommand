@@ -4,7 +4,18 @@
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
-const { DatabaseSync } = require('node:sqlite');
+let DatabaseSync;
+try {
+  ({ DatabaseSync } = require('node:sqlite'));
+} catch (e) {
+  if (e && e.code === 'ERR_UNKNOWN_BUILTIN_MODULE') {
+    console.error(`\nTa wersja Node.js (${process.version}) nie ma wbudowanego SQLite bez dodatkowej flagi.\n` +
+      'Zainstaluj Node.js 22.13+ (LTS) albo uruchom:\n' +
+      '  node --experimental-sqlite --disable-warning=ExperimentalWarning server/index.js\n');
+    process.exit(1);
+  }
+  throw e;
+}
 
 const SCHEMA = `
 CREATE TABLE IF NOT EXISTS users (
