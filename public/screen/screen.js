@@ -331,7 +331,8 @@
       }
       plan.push([t + 400, () => { banner.classList.add('shown'); $('frMore').classList.add('shown'); }]);
       const avail = f.revealAt ? f.revealAt - Milion.now() - 250 : Infinity;
-      const k = instant ? 0 : (t > avail ? Math.max(0.25, avail / t) : 1);
+      const total = t + 400;   // ostatni krok (pasek ze zwycięzcą) też przed revealAt
+      const k = instant ? 0 : (total > avail ? Math.max(0.25, avail / total) : 1);
       plan.forEach(([ms, fn]) => fffSeq.at(Math.round(ms * k), fn));
     } else if (!drawn) {
       markFffRows(f);
