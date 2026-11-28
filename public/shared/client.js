@@ -147,7 +147,8 @@
     // Zdarzenia przeglądarki: utrata sieci widoczna od razu, powrót – natychmiastowa próba połączenia.
     window.addEventListener('offline', function () { onStatus('offline'); });
     window.addEventListener('online', function () {
-      if (!socket.connected) { onStatus('connecting'); socket.connect(); } else syncTime();
+      if (!socket.connected) { onStatus('connecting'); socket.connect(); }
+      else { onStatus(weak ? 'weak' : 'online'); syncTime(); }
     });
     socket.io.on('reconnect_attempt', function () { onStatus('connecting'); });
 
