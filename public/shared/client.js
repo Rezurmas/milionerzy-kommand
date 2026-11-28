@@ -1,4 +1,4 @@
-/* Droga do Miliona – wspólny klient (docs/PROTOKOL.md, rozdz. 7).
+/* Droga do Miliona – wspólny klient (docs/techniczne/PROTOKOL.md, rozdz. 7).
    Wymaga /socket.io/socket.io.js załadowanego wcześniej. */
 (function () {
   'use strict';

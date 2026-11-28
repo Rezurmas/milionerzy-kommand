@@ -1,6 +1,7 @@
 'use strict';
 // Punkt wejścia: Express (strony + REST) i Socket.IO (gra na żywo) na jednym porcie.
 const http = require('node:http');
+const fs = require('node:fs');
 const path = require('node:path');
 const express = require('express');
 const { Server } = require('socket.io');
@@ -67,6 +68,14 @@ function createServer(overrides = {}) {
       res.sendFile(path.join(pub, page, 'index.html'));
     });
   }
+  // Logo: /assets/logo → pierwszy istniejący z logo.png, logo.webp, logo.svg (własne logo = wrzucenie pliku).
+  const LOGO_FILES = ['logo.png', 'logo.webp', 'logo.svg'];
+  app.get('/assets/logo', (req, res) => {
+    const name = LOGO_FILES.find((f) => fs.existsSync(path.join(pub, 'assets', f)));
+    if (!name) return res.status(404).type('text/plain').send('Brak logo');
+    res.setHeader('Cache-Control', 'no-cache');
+    res.sendFile(path.join(pub, 'assets', name));
+  });
   app.use(express.static(pub, { index: false, maxAge: '1h', setHeaders(res, file) {
     if (/\.(html|js|css)$/.test(file)) res.setHeader('Cache-Control', 'no-cache');
   } }));

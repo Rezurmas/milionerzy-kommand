@@ -205,7 +205,7 @@
         route();
       },
     },
-    h('img', { src: '/assets/logo.svg', alt: 'Droga do Miliona', class: 'login-logo' }),
+    h('img', { src: '/assets/logo', alt: 'Droga do Miliona', class: 'login-logo' }),
     h('h1', { class: 'login-title', tabindex: '-1', text: 'Panel organizatora' }),
     h('p', { class: 'muted', text: 'Tu przygotujesz pytania i utworzysz grę z linkiem dla prowadzącego.' }),
     msg,

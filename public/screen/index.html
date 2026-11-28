@@ -4,7 +4,7 @@
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1">
   <title>Droga do Miliona – projektor</title>
-  <link rel="icon" href="/assets/logo.svg">
+  <link rel="icon" href="/assets/logo">
   <link rel="stylesheet" href="/shared/style.css">
   <link rel="stylesheet" href="/screen/screen.css">
 </head>
@@ -14,7 +14,7 @@
 
       <!-- ===== PAIRING ===== -->
       <section class="layer on" id="L-pairing" aria-label="Parowanie projektora">
-        <img class="logo logo--big" src="/assets/logo.svg" alt="Droga do Miliona">
+        <img class="logo logo--big" src="/assets/logo" alt="Droga do Miliona">
         <div class="pair-label">Kod projektora</div>
         <div class="pair-code" id="pairCode" data-testid="pair-code"></div>
         <p class="pair-hint">Wpisz ten kod w panelu prowadzącego</p>
@@ -23,7 +23,7 @@
 
       <!-- ===== LOBBY ===== -->
       <section class="layer" id="L-lobby" aria-label="Lobby">
-        <img class="logo logo--lobby" src="/assets/logo.svg" alt="Droga do Miliona">
+        <img class="logo logo--lobby" src="/assets/logo" alt="Droga do Miliona">
         <div class="lobby-grid">
           <div class="qr-card"><img id="qrImg" alt="Kod QR do dołączenia"></div>
           <div class="lobby-info">
@@ -127,6 +127,9 @@
           </div>
           <div class="safe-banner" id="safeBanner"><div class="safe-lbl">★ Kwota gwarantowana ★</div><div class="safe-amt" id="safeAmt"></div><div class="safe-sub">tych pieniędzy już nie stracisz</div></div>
 
+          <!-- logo w tle pustego pola nad pytaniem (nakładki kół pojawiają się nad nim) -->
+          <div class="g-logo" id="gLogo" aria-hidden="true"><img src="/assets/logo" alt=""></div>
+
           <!-- nakładki kół i obrazek pytania -->
           <div class="g-over" id="gOver">
             <div class="q-image hidden" id="qImageBox"><img id="qImage" alt=""></div>
@@ -177,7 +180,7 @@
 
       <!-- ===== ENDED ===== -->
       <section class="layer" id="L-ended" aria-label="Koniec gry">
-        <img class="logo logo--lobby" src="/assets/logo.svg" alt="Droga do Miliona">
+        <img class="logo logo--lobby" src="/assets/logo" alt="Droga do Miliona">
         <div class="ended-title">Dziękujemy za grę!</div>
         <div class="ended-grid">
           <div class="board board--ended hidden" id="endBoard">

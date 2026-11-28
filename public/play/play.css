@@ -84,14 +84,6 @@ button { touch-action: manipulation; -webkit-user-select: none; user-select: non
 .p-eye::after { content: ""; position: absolute; left: 50%; top: 50%; width: 8px; height: 8px; margin: -4px 0 0 -4px; border-radius: 50%; background: var(--c-gold); animation: p-look 3s ease-in-out infinite; }
 @keyframes p-look { 0%, 100% { transform: translateX(-5px); } 50% { transform: translateX(5px); } }
 .p-hint p { min-height: 2.6em; animation: fade-in 500ms var(--ease-out) both; }
-.p-reflex-btn {
-  min-height: 72px; width: 100%; border: 2px solid var(--c-frame); background: var(--g-field);
-  font-size: 20px; font-weight: 700; color: #fff;
-  clip-path: polygon(var(--cut-sm) 0, 100% 0, 100% calc(100% - var(--cut-sm)), calc(100% - var(--cut-sm)) 100%, 0 100%, 0 var(--cut-sm));
-}
-.p-reflex-btn.is-wait { background: var(--c-gone); color: var(--c-muted); }
-.p-reflex-btn.is-go { background: var(--g-locked); border-color: var(--c-locked-frame); color: var(--c-on-locked); font-size: 26px; letter-spacing: .1em; }
-.p-reflex-btn.is-early { background: var(--g-bad); border-color: var(--c-bad-frame); }
 
 /* ---------- Nagłówek i licznik ---------- */
 .p-top { display: flex; align-items: center; justify-content: space-between; gap: 10px; min-height: 32px; }

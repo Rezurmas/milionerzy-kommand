@@ -1,4 +1,4 @@
-/* Telefon ucznia – /play (docs/PROTOKOL.md, docs/PLAN.md 3.5).
+/* Telefon ucznia – /play (docs/techniczne/PROTOKOL.md, docs/techniczne/PLAN.md 3.5).
    Dołączenie, lobby, eliminacje, publiczność z typowaniem, głosowanie, telefon do przyjaciela.
    Tekst wyłącznie przez textContent. */
 (function () {
@@ -12,7 +12,6 @@
   const K_PIN = 'play:pin';
   const K_NAME = 'play:name';
   const K_PIN_AT = 'play:pinAt';
-  const K_REFLEX = 'play:reflex';
   const RESUME_MAX_MS = 12 * 3600 * 1000;   // bez ?pin w adresie nie wracamy do gry sprzed > 12 h
   const qsPin = (M.qs('pin') || '').replace(/\D/g, '').slice(0, 6);
   const savedPin = M.store.get(K_PIN);
@@ -304,57 +303,11 @@
     setHint();
     clearInterval(hintTimer);
     hintTimer = setInterval(() => { hintIdx++; setHint(); }, 7000);
-    reflexReset();
   }
   function stopLobbyFun() {
     clearInterval(hintTimer);
     hintTimer = null;
-    clearTimeout(reflex.timer);
   }
-
-  // Trening refleksu: dotknij, gdy pole zrobi się złote
-  const reflex = { state: 'idle', timer: null, t0: 0 };
-  const reflexBtn = $('reflex-btn');
-  function reflexBest() {
-    const b = M.store.get(K_REFLEX);
-    setText($('reflex-best'), typeof b === 'number' ? 'Twój najlepszy czas: ' + b + ' ms' : '');
-  }
-  function reflexReset() {
-    clearTimeout(reflex.timer);
-    reflex.state = 'idle';
-    reflexBtn.className = 'p-reflex-btn';
-    reflexBtn.textContent = 'Dotknij, żeby zacząć';
-    reflexBest();
-  }
-  reflexBtn.addEventListener('pointerdown', (e) => {
-    e.preventDefault();
-    if (reflex.state === 'wait') {
-      clearTimeout(reflex.timer);
-      reflex.state = 'done';
-      reflexBtn.className = 'p-reflex-btn is-early';
-      reflexBtn.textContent = 'Za wcześnie! Dotknij, żeby spróbować znowu';
-      return;
-    }
-    if (reflex.state === 'go') {
-      const ms = Math.round(performance.now() - reflex.t0);
-      reflex.state = 'done';
-      reflexBtn.className = 'p-reflex-btn';
-      reflexBtn.textContent = ms + ' ms – dotknij, żeby spróbować znowu';
-      const b = M.store.get(K_REFLEX);
-      if (typeof b !== 'number' || ms < b) M.store.set(K_REFLEX, ms);
-      reflexBest();
-      return;
-    }
-    reflex.state = 'wait';
-    reflexBtn.className = 'p-reflex-btn is-wait';
-    reflexBtn.textContent = 'Czekaj na złoty kolor…';
-    reflex.timer = setTimeout(() => {
-      reflex.state = 'go';
-      reflex.t0 = performance.now();
-      reflexBtn.className = 'p-reflex-btn is-go';
-      reflexBtn.textContent = 'TERAZ!';
-    }, 1200 + Math.random() * 2500);
-  });
 
   // ---------- Eliminacje ----------
   function fffKeyOf(f) { return f.text + '|' + f.deadline; }

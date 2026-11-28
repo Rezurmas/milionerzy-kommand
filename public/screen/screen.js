@@ -786,6 +786,8 @@
     if (phone) renderPhone(phone, prev);
     else if (window.Sfx) Sfx.stop('phoneRing');
     tog($('qImageBox'), 'hidden', !imgOn);
+    // logo w tle gaśnie, gdy w polu jest nakładka koła, obrazek albo karta końca rundy
+    tog(L_GAME, 'logo-off', audOn || tipsOn || phoneOn || imgOn || ph === 'GAME_OVER' || ph === 'WIN');
     if (img && $('qImage').getAttribute('src') !== img) $('qImage').setAttribute('src', img);
 
     const chip = $('gTips');

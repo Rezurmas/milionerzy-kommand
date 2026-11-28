@@ -142,7 +142,6 @@
       if (req) lbl = 'Prośba wysłana';
       else if (s === 'active') lbl = 'Trwa';
       else if (s === 'used') lbl = 'Użyte';
-      else if (s === 'available') lbl = can ? 'Poproś' : '';
       $('lst-' + k).textContent = lbl;
       $('lst-' + k).className = 's-life-st' + (req ? ' is-req' : '');
     }
@@ -233,7 +232,7 @@
     if (q.selected && q.proposal && q.proposal !== q.selected) return 'Twoja propozycja: ' + q.proposal + ' – czekaj, aż prowadzący zatwierdzi.';
     if (q.selected) return 'Zaznaczono ' + q.selected + '. Chcesz zmienić? Dotknij innej odpowiedzi.';
     if (q.proposal) return 'Twoja propozycja: ' + q.proposal + ' – czekaj, aż prowadzący zatwierdzi.';
-    return 'Dotknij odpowiedzi, którą wybierasz.';
+    return '';
   }
 
   function renderPanels(st) {

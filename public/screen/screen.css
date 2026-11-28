@@ -355,6 +355,13 @@ body.show-ui .start-show.is-done.can-fs { opacity: .8 !important; pointer-events
 .ov-phone.ringing .clock--phone { animation: ring 1.4s ease-in-out infinite; }
 .meter--conf { height: 26px; }
 
+/* Logo w tle pustego pola nad pytaniem: pole 1254×384 (x 60–1314, y 176–560), logo najwyżej 1100×340.
+   Przezroczyste, pod nakładkami kół (.g-over jest później w DOM). */
+.g-logo { position: absolute; left: 60px; right: 30px; top: 176px; height: 384px; display: flex; align-items: center; justify-content: center; pointer-events: none; opacity: .18; transition: opacity 600ms var(--ease-out), height 300ms var(--ease-out); }
+.g-logo img { display: block; width: auto; height: auto; max-width: 1100px; max-height: 340px; object-fit: contain; }
+#L-game.q-long .g-logo { height: 220px; }
+#L-game.q-long .g-logo img { max-height: 190px; }
+#L-game.no-q .g-logo, #L-game.logo-off .g-logo, #L-game.safe-on .g-logo { opacity: 0; }
 .q-image { height: 100%; display: flex; align-items: center; }
 .q-image img { max-height: 384px; max-width: 640px; border: 3px solid var(--c-frame); box-shadow: 0 8px 30px rgba(0,0,0,.6); background: #fff; }
 

@@ -274,7 +274,38 @@
     act(type, payloadFor(type, b));
   }
 
+  // Zmiana zestawu pytań między graczami: lista zestawów organizatora → wybór → gra wraca do lobby.
+  async function chooseSet() {
+    if (!conn || busy()) return;
+    const ack = await conn.action('listSets');
+    if (!ack || !ack.ok) { toast(errText(ack), 'err'); return; }
+    const box = el('div', 'pick-list');
+    const sets = ack.sets || [];
+    if (sets.length < 2) box.appendChild(el('p', 'muted', 'Organizator ma tylko jeden zestaw. Nowy zestaw dodaje się w panelu organizatora (/admin → Zestawy).'));
+    for (const it of sets) {
+      const b = el('button', 'btn pick-item' + (it.current ? ' is-current' : ''));
+      b.type = 'button';
+      b.disabled = !it.available;
+      b.setAttribute('data-testid', 'set-' + it.id);
+      b.appendChild(el('span', 'pick-name', it.name));
+      b.appendChild(el('span', 'tag', it.questions + ' pyt. · ' + it.fff + ' elim.'));
+      if (it.reason) b.appendChild(el('span', 'tag' + (it.current ? '' : ' tag--off'), it.reason));
+      b.addEventListener('click', () => modalResolve && modalResolve(it.id));
+      box.appendChild(b);
+    }
+    const inRound = S && S.phase !== 'LOBBY';
+    const id = await modal({
+      title: 'Zmień zestaw pytań',
+      text: 'Nowy zestaw obowiązuje od kolejnych eliminacji. Uczestnicy, wyniki i ranking typerów zostają.' + (inRound ? ' Projektor wróci do lobby.' : ''),
+      body: box, hideYes: true, no: 'Anuluj',
+    });
+    if (!id) return;
+    const r = await act('changeSet', { setId: id });
+    if (r && r.ok) toast('Zestaw pytań: ' + r.setName + '.', 'ok');
+  }
+
   function runUi(ui, b) {
+    if (ui === 'changeSet') { chooseSet(); return; }
     if (ui === 'addPlayer') {
       askName('addPlayer', '', {}, {
         title: 'Uczeń bez telefonu',
@@ -472,6 +503,7 @@
     }
     if (ui === 'pickFff') return st.phase === 'FFF_RESULTS';
     if (ui === 'addPlayer') return st.phase !== 'ENDED';
+    if (ui === 'changeSet') return ['LOBBY', 'GAME_OVER', 'WIN'].includes(st.phase);
     return true;
   }
 
@@ -570,6 +602,7 @@
     else if (view === 'v-over') renderOver(st);
     else if (view === 'v-ended') renderHist($('ended-hist'), st.history);
     renderRulesBtns(st);
+    for (const n of document.querySelectorAll('[data-set-name]')) n.textContent = st.game.setName || '—';
     const hint = hintFor(st);
     for (const id of ['lobby-hint', 'fff-hint', 'intro-hint', 'q-hint', 'over-hint']) $(id).textContent = hint;
     updateButtons(st);
@@ -929,8 +962,19 @@
     acc.textContent = q && q.proposal ? 'Akceptuj propozycję: ' + q.proposal : 'Propozycja gracza: brak';
     acc.classList.toggle('has-proposal', !!(q && q.proposal));
     const nb = $('btn-next');
-    if (revealed) nb.textContent = res.ok ? (r.level >= ladder.length ? 'Wygrana! ▶' : 'Następne pytanie ▶') : 'Koniec gry ▶';
-    else nb.textContent = 'Następne ▶';
+    const nbText = revealed ? (res.ok ? (r.level >= ladder.length ? 'Wygrana! ▶' : 'Następne pytanie ▶') : 'Koniec gry ▶') : 'Następne ▶';
+    nb.replaceChildren(el('span', 'step-n', '5'), document.createTextNode(nbText));
+
+    // Pasek kroków: który krok teraz (0–4), wcześniejsze odhaczone
+    let cur = 0;
+    if (ph === 'Q_ANSWERS' && q && q.shownCount >= 4) cur = 1;
+    else if (ph === 'Q_SELECTED') cur = 2;
+    else if (ph === 'Q_LOCKED') cur = 3;
+    else if (ph === 'Q_REVEAL') cur = 4;
+    [...$('track').children].forEach((li, i) => {
+      li.classList.toggle('is-done', i < cur);
+      li.classList.toggle('is-cur', i === cur);
+    });
     for (const b of document.querySelectorAll('.btn-letter')) {
       const l = b.dataset.letter;
       b.classList.toggle('is-sel', !!(q && q.selected === l));

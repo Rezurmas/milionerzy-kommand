@@ -7,7 +7,7 @@
   <meta name="referrer" content="no-referrer">
   <meta name="color-scheme" content="dark">
   <title>Prowadzący – Droga do Miliona</title>
-  <link rel="icon" href="/assets/logo.svg" type="image/svg+xml">
+  <link rel="icon" href="/assets/logo">
   <link rel="stylesheet" href="/shared/style.css">
   <link rel="stylesheet" href="/host/host.css">
 </head>
@@ -16,7 +16,7 @@
 
   <!-- ===== Nagłówek ===== -->
   <header class="h-top">
-    <img class="h-logo" src="/assets/logo.svg" alt="Droga do Miliona" width="176" height="33">
+    <img class="h-logo" src="/assets/logo" alt="Droga do Miliona" width="176" height="33">
     <div class="h-meta">
       <span class="h-kv"><span class="label">PIN</span><b id="h-pin">––––––</b></span>
       <span class="h-kv h-kv--player"><span class="label">Gracz</span><b id="h-player">—</b></span>
@@ -37,7 +37,7 @@
   <div id="pair-slot-top"></div>
   <section class="pair" id="pair" aria-label="Połącz urządzenie">
     <div class="pair-head">
-      <span class="label">Połącz urządzenie</span>
+      <span class="label"><span class="step-no">1</span>Połącz urządzenie</span>
       <span class="pair-hint">Wpisz kod z projektora lub tabletu</span>
     </div>
     <form class="pair-form" id="pair-form" autocomplete="off">
@@ -74,7 +74,7 @@
     <!-- Komunikat (zły link, wyrzucenie, ładowanie) -->
     <section class="view v-msg" id="v-msg">
       <div class="card msg-card">
-        <img src="/assets/logo.svg" alt="" width="320" height="60">
+        <img src="/assets/logo" alt="" width="320" height="60">
         <h1 id="msg-title">Łączenie z grą…</h1>
         <p id="msg-text" class="muted"></p>
       </div>
@@ -98,7 +98,7 @@
       </div>
       <div class="lobby-side">
         <div class="card join-card">
-          <h2 class="label">Dołączanie</h2>
+          <h2 class="label"><span class="step-no">2</span>Uczniowie dołączają</h2>
           <div class="join-row">
             <img class="join-qr" id="join-qr" alt="Kod QR do dołączenia">
             <div>
@@ -110,7 +110,11 @@
           </div>
         </div>
         <div class="card start-card">
-          <h2 class="label">Start</h2>
+          <h2 class="label"><span class="step-no">3</span>Start</h2>
+          <div class="set-row">
+            <span class="set-name"><span class="label">Zestaw pytań</span><b class="set-cur" data-set-name></b></span>
+            <button type="button" class="btn btn--ghost btn--sm" data-ui="changeSet">Zmień zestaw</button>
+          </div>
           <p class="small muted" id="lobby-eligible"></p>
           <div class="btn-col">
             <button type="button" class="btn btn--big" data-act="startFff">Start eliminacji</button>
@@ -198,6 +202,13 @@
 
         <!-- Pasek kroków – zawsze w tym samym miejscu -->
         <div class="card steps" id="steps">
+          <ol class="track" id="track" aria-label="Kroki pytania">
+            <li>Pokaż pytanie i odpowiedzi</li>
+            <li>Zaznacz odpowiedź gracza</li>
+            <li>Ostateczna?</li>
+            <li>Odkryj</li>
+            <li>Dalej</li>
+          </ol>
           <div class="q-hint" id="q-hint"></div>
           <div class="steps-row">
             <div class="step-grp">
@@ -216,8 +227,8 @@
             </div>
           </div>
           <div class="steps-row steps-row--main">
-            <button type="button" class="btn btn--step" data-act="lock">Ostateczna odpowiedź</button>
-            <button type="button" class="btn btn--step" data-act="reveal">Odkryj</button>
+            <button type="button" class="btn btn--step" data-act="lock"><span class="step-n">3</span>Ostateczna odpowiedź</button>
+            <button type="button" class="btn btn--step" data-act="reveal"><span class="step-n">4</span>Odkryj</button>
             <button type="button" class="btn btn--step" data-act="next" id="btn-next">Następne ▶</button>
           </div>
         </div>
@@ -276,7 +287,7 @@
         <div class="ladder h-ladder" id="h-ladder" aria-label="Drabinka"></div>
         <div class="card win-card">
           <div class="win-row"><span>Teraz zabiera</span><b class="money" id="w-current"></b></div>
-          <div class="win-row"><span>Po błędzie</span><b class="money" id="w-wrong"></b></div>
+          <div class="win-row"><span>Gwarantowane</span><b class="money" id="w-wrong"></b></div>
           <div class="win-row"><span>Gra o</span><b class="money" id="w-for"></b></div>
         </div>
         <div class="card tips-card" id="tips-card">
@@ -303,8 +314,10 @@
         <div class="btn-row">
           <button type="button" class="btn btn--big" data-act="startFff">Nowe eliminacje</button>
           <button type="button" class="btn" data-act="assignPlayer">Wybierz gracza</button>
+          <button type="button" class="btn" data-ui="changeSet">Zmień zestaw pytań</button>
           <button type="button" class="btn btn--ghost" data-act="toLobby">Do lobby</button>
         </div>
+        <p class="small muted over-set">Zestaw pytań: <b data-set-name></b> – dla kolejnego gracza możesz wybrać inny.</p>
       </div>
       <div class="over-side">
         <div class="card hist-card">
@@ -321,7 +334,7 @@
     <!-- GRA ZAKOŃCZONA -->
     <section class="view v-ended hidden" id="v-ended">
       <div class="card msg-card">
-        <img src="/assets/logo.svg" alt="" width="320" height="60">
+        <img src="/assets/logo" alt="" width="320" height="60">
         <h1>Gra zakończona</h1>
         <p class="muted">Wyniki zostały zapisane. Możesz zamknąć tę kartę.</p>
         <ol class="hist" id="ended-hist"></ol>
