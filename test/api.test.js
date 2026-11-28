@@ -47,6 +47,7 @@ async function startApp({ games = 'fake', config = {} } = {}) {
   const ctx = { config: cfg, db, games: null };
   ctx.games = games === 'fake' ? fakeGames(db) : games;
   const app = express();
+  if (cfg.trustProxy) app.set('trust proxy', 1);
   app.use(express.json({ limit: '2mb' }));
   const api = require('../server/api')(app, ctx);
   await api.ready;
@@ -197,12 +198,23 @@ describe('limit logowania', () => {
 });
 
 describe('ciasteczko Secure', () => {
-  test('secureCookies → Secure', async () => {
-    const t = await startApp({ config: { secureCookies: true, sessionDays: 2 } });
-    const r = await t.client().login();
+  test('secureCookies + HTTPS (za proxy) → Secure', async () => {
+    const t = await startApp({ config: { secureCookies: true, trustProxy: true, sessionDays: 2 } });
+    const r = await t.client().post('/api/login', { login: ADMIN.login, password: ADMIN.password }, { 'x-forwarded-proto': 'https' });
     const sc = r.setCookie.find((x) => x.startsWith('sid='));
     assert.match(sc, /; Secure/);
     assert.match(sc, /Max-Age=172800/);
+    await t.close();
+  });
+
+  test('secureCookies, ale zwykłe http (gra w sieci lokalnej) → bez Secure, logowanie działa', async () => {
+    const t = await startApp({ config: { secureCookies: true } });
+    const c = t.client();
+    const r = await c.login();
+    assert.equal(r.status, 200);
+    const sc = r.setCookie.find((x) => x.startsWith('sid='));
+    assert.doesNotMatch(sc, /Secure/);
+    assert.equal((await c.get('/api/me')).status, 200);
     await t.close();
   });
 });

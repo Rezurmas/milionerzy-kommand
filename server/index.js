@@ -104,6 +104,11 @@ function start() {
     console.log(`  projektor:   ${config.publicUrl}/screen`);
     console.log(`  tablet:      ${config.publicUrl}/seat`);
     console.log(`  uczniowie:   ${config.publicUrl}/play`);
+    if (/^https:/i.test(config.publicUrl) && !config.trustProxy) {
+      console.warn('\nUWAGA: PUBLIC_URL zaczyna się od https://, ale gra sama działa na zwykłym http.');
+      console.warn('W sieci lokalnej ustaw PUBLIC_URL=http://<IP>:' + config.port + ' – inaczej QR i linki nie zadziałają');
+      console.warn('(przeglądarka pokaże błąd SSL). https:// tylko za serwerem z certyfikatem, np. Caddy z compose.yml.\n');
+    }
   });
   const stop = () => { s.close().then(() => process.exit(0)); setTimeout(() => process.exit(0), 3000).unref(); };
   process.on('SIGINT', stop);

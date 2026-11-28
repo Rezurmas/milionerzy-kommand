@@ -64,10 +64,12 @@ function parseCookies(header) {
   return out;
 }
 
-function cookieString(config, value, maxAgeSec) {
+function cookieString(config, value, maxAgeSec, req) {
   const parts = [`${COOKIE}=${value}`, 'Path=/', 'HttpOnly', 'SameSite=Lax', `Max-Age=${maxAgeSec}`];
   if (maxAgeSec <= 0) parts.push('Expires=Thu, 01 Jan 1970 00:00:00 GMT');
-  if (config.secureCookies) parts.push('Secure');
+  // Secure tylko przy połączeniu HTTPS – inaczej (np. gra w sieci lokalnej po http://)
+  // przeglądarka odrzuciłaby ciasteczko i logowanie by nie działało.
+  if (config.secureCookies && (!req || req.secure)) parts.push('Secure');
   return parts.join('; ');
 }
 
@@ -82,14 +84,14 @@ function startSession(ctx, res, userId) {
   const ttl = sessionTtlMs(ctx.config);
   ctx.db.sessions.purge();
   ctx.db.sessions.create(userId, token, ttl);
-  res.append('Set-Cookie', cookieString(ctx.config, token, Math.floor(ttl / 1000)));
+  res.append('Set-Cookie', cookieString(ctx.config, token, Math.floor(ttl / 1000), res.req));
   return token;
 }
 
 function endSession(ctx, req, res) {
   const token = parseCookies(req.headers.cookie)[COOKIE];
   if (token) ctx.db.sessions.destroy(token);
-  res.append('Set-Cookie', cookieString(ctx.config, '', 0));
+  res.append('Set-Cookie', cookieString(ctx.config, '', 0, res.req));
 }
 
 // Middleware: ustawia req.user = { id, login } gdy sesja ważna.
