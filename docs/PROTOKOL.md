@@ -309,3 +309,44 @@ Adresy stron: `/play`, `/screen`, `/seat`, `/host?t=…`, `/admin`. `/` przekier
 | `/seat` | `pair-code`, `seat-answer-A`…`D`, `seat-lifeline-fifty` / `-audience` / `-phone`, `scene` z `data-phase` |
 | `/host` | `pair-input`, `pair-btn`, `act-<type>` na przycisku każdej akcji z tabeli 4.5 (np. `act-showQuestion`, `act-select-B`, `act-lock`, `act-reveal`, `act-next`), `scene` z `data-phase` |
 | `/play` | `pin-input`, `name-input`, `join-btn`, `fff-A`…`D`, `fff-send`, `vote-A`…`D`, `phone-A`…`D`, `phone-confidence`, `phone-send`, `scene` z `data-phase` |
+
+## 10. Zmiany po recenzjach (E7) – obowiązują serwer i ekrany
+
+### 10.1 Typowanie publiczności na serwerze („głos sali” i ranking typerów)
+- Nowe zdarzenie `play:tip { letter }` (play, nie gracz w fotelu, nie urządzenie bez telefonu). Można zmieniać, dopóki typowanie jest otwarte. Litera usunięta przez 50:50 → `INVALID`.
+- Typowanie otwiera się, gdy pokazano wszystkie 4 odpowiedzi, i **zamyka przy pierwszym `select`** (albo `acceptProposal`). `undo` go nie otwiera ponownie.
+- `round.tips` (wszystkie role): `{ open, count, eligible, percent, myTip }`
+  - `percent` `{A,B,C,D}` (suma 100, metoda największych reszt) – **dopiero od `Q_LOCKED`** (też w suspensie i po odkryciu); wcześniej `null`. To rozkład typów sali, nie poprawna odpowiedź.
+  - `myTip` – tylko `play`.
+- Punkty po odkryciu: trafiony typ = `10 × szczebel`; seria trafień liczona dalej (nie daje bonusu, tylko się wyświetla). Pytanie wymienione (`replaceQuestion`) – typy kasowane bez punktów. Rezygnacja – typy oceniane wg `result.correct`.
+- `me.tip` (play): `{ points, hits, streak, bestStreak, rank, of }` (`rank` 1-based wśród graczy z > 0 punktów; `null` gdy 0 pkt).
+- `leaderboard` (host, screen; w `LOBBY`, `INTRO_PLAYER`, `GAME_OVER`, `WIN`, `ENDED`; inaczej `null`): top 10 `[{ id, name, points, hits, bestStreak }]` posortowane po punktach, potem trafieniach.
+
+### 10.2 Eliminacje
+- **Pomiar:** `timeMs = odbiór − t0 − rtt`, gdzie `rtt` = **dolny kwartyl** (≈ minimum) z ostatnich 7 pomiarów gracza, **ograniczony do 600 ms** (oszust może pomiar tylko zawyżać). Odpowiedź przyjmowana, gdy `odbiór − rtt/2 ≤ deadline`; licznik zamyka po `deadline + max(500, min(1500, max rtt graczy))`.
+- **Rozłączeni po odpowiedzi zostają w wynikach** (`results[i].connected: false`). Rozłączenie nie zamyka eliminacji. Po restarcie serwera eliminacje nie zamykają się wcześniej niż 5 s po starcie.
+- `fff.revealAt` (FFF_RESULTS, wszyscy): czas serwera, od którego telefony pokazują wyniki (= zamknięcie + `settings.fffRevealMs`, domyślnie 6000). Projektor dopasowuje animację wyników tak, żeby zwycięzca był ogłoszony najpóźniej w `revealAt`.
+- **Remis:** `fff.tieCandidates: [playerId]` (gdy `tie`). Akcja `drawTie` (FFF_RESULTS, gdy `tie`) losuje zwycięzcę spośród remisujących → `winnerId`, `tie: false`, `fx tieDraw { candidates: [{id,name}], winnerId }` (projektor robi ruletkę).
+- Ustawienie `fffSingleSeconds` (domyślnie 12) – czas eliminacji typu `single`; `fffSeconds` dotyczy `order`.
+- Gdy pula pytań eliminacyjnych się wyczerpie, wracają najpierw te, których wyników nie pokazano.
+
+### 10.3 Pytania i wypłaty
+- Pula pytań: najpierw nieużyte; po wyczerpaniu – użyte, ale nieodkryte (np. wymienione); dopiero potem odkryte, i wtedy `round.questionRepeated: true` (tylko host – ostrzeżenie „to pytanie już padło”).
+- Poziom pytania skalowany do długości drabinki: szczebel `r` z `n` → poziom `round(1 + (r − 1) · 11 / (n − 1))`.
+- `round.winnings` w `GAME_OVER` / `WIN`: `current = final.amount`.
+- `fx safeReached { level, amount }` po poprawnej odpowiedzi na szczeblu gwarantowanym (projektor: baner + fanfara; tablet: komunikat).
+- **Suspens zależny od szczebla:** `settings.suspenseByLevel` (domyślnie `true`): opóźnienie = `revealDelayMs × (szczebel ≤ 1/3 drabinki ? 0.6 : ≤ 3/4 ? 1 : 1.6)`. Stan w suspensie ma `revealAt` (czas serwera końca suspensu) – ekrany mogą dopasować werbel.
+
+### 10.4 Uczestnicy i bezpieczeństwo
+- **Uczeń bez telefonu:** akcja `addPlayer { name }` (każda faza) tworzy uczestnika bez urządzenia: `players[i].noDevice: true`, `connected: false`. Można go wybrać `assignPlayer`. Nie liczy się do eliminacji, głosowania, typowania.
+- Akcja `removeDisconnected` – usuwa rozłączonych uczestników (bez gracza w fotelu i bez `noDevice`), ack `{ ok, removed: n }`.
+- Akcja `rules { on }` → `showRules: true|false` (stan, wszyscy) – projektor pokazuje planszę zasad.
+- **Imiona:** muszą zawierać literę lub cyfrę; usuwane znaki niewidoczne (`\p{Cf}`, U+3164, U+115F, U+1160, U+FFA0, U+2800); filtr wulgaryzmów (normalizacja: małe litery, bez polskich znaków, cyfry→litery, bez powtórzeń) → `BAD_NAME` „Wybierz inne imię.”.
+- **Dołączanie:** jedno gniazdo = najwyżej jeden uczestnik w grze. Klient może podać **własny** `token` (base64url 22–64 znaki) już przy pierwszym `join` z imieniem – serwer go przyjmuje (idempotencja przy słabym zasięgu: powtórzony `join` z tym samym tokenem wraca do tego samego uczestnika). Nieudane próby z tokenem nie liczą się do limitu; limit nieudanych 40/min z IP; limit udanych nowych uczestników 60/min z IP na grę.
+- **Kody parowania:** jeden oczekujący kod na gniazdo (usuwany przy rozłączeniu), max 2000 oczekujących → `BUSY`, max 20 nowych kodów/min z IP.
+- REST: CSRF – żądanie zmieniające stan wymaga `Origin` zgodnego z hostem albo `Sec-Fetch-Site: same-origin`; `Origin: null` odrzucany.
+
+### 10.5 Klient (`client.js`)
+- `Milion.now()` liczony na `performance.now()` (zegar monotoniczny) – skok zegara urządzenia nie psuje liczników.
+- `onStatus` dostaje też `'weak'` (dwa nieudane `time:ping` z rzędu) i reaguje na zdarzenia przeglądarki `online`/`offline`.
+- Dla `play` klient generuje token przed pierwszym `join` (10.4).
