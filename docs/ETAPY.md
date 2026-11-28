@@ -79,3 +79,15 @@ Koordynator zbiera uwagi, odrzuca nietrafione, a resztę zleca autorom danych cz
 - Agenci nie robią commitów – robi je koordynator po każdym etapie.
 - Umowa (`PROTOKOL.md`) jest źródłem prawdy. Odstępstwo trzeba zgłosić, a nie po cichu wprowadzić.
 - Logo i tło dojdą później: kod używa `public/assets/logo.svg` i zmiennej CSS `--bg-image`.
+
+## Stan (28.11.2026)
+Wszystkie etapy E0–E7 zakończone. `npm test`: 157/157; pełna gra w przeglądarkach (`test/e2e/full-game.js`) bez błędów i bez wycieku odpowiedzi; 30 telefonów bez błędów (ack ≈ 1–4 ms).
+
+| Recenzja | Przed poprawkami | Po poprawkach (recenzja kontrolna) |
+|---|:-:|:-:|
+| Jakość i błędy | 8 | 9 |
+| Design i klimat | 7–8 | 9 |
+| Interaktywność, animacje, czasy | 7 | 9 |
+| Rozrywka | 5–8 | 8 |
+
+**Świadomie na później:** tryb drużyn, reakcje emoji na projektorze, zegar namysłu, pewność typu (×1/×2/×3), eliminacje „poza konkursem”, tryb „losowo spośród poprawnych”, akceptacja imion przed pokazaniem na projektorze, korekta wyniku hasłem organizatora. Logo i tło – do podmiany (`docs/STYL.md`, rozdz. 5).
