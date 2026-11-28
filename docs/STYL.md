@@ -72,8 +72,8 @@ Pomarańcz (jasny) i zieleń (ciemna) różnią się też jasnością, a poprawn
 | Wjazd pytania | 600 ms | pole wysuwa się od dołu + szyna „rozjeżdża się” od środka |
 | Kolejna odpowiedź | 350 ms | A i C z lewej, B i D z prawej |
 | Zaznaczenie | 180 ms | zmiana na pomarańcz, krótki rozbłysk |
-| Ostateczna odpowiedź | pulsowanie 1,1 s w pętli | aż do wyniku |
-| Suspens po „Odkryj” | `revealDelayMs` (domyślnie 2,5 s) z serwera | narastający dźwięk, przyciemnienie reszty |
+| Ostateczna odpowiedź | pulsowanie 1,1 s w pętli (w suspensie przyspiesza do 0,55 s) | aż do wyniku |
+| Suspens po „Odkryj” | `revealDelayMs` (domyślnie 2,5 s) × 0,6 / 1 / 1,6 zależnie od szczebla (`suspenseByLevel`); koniec = `revealAt` z serwera | narastający dźwięk, przyciemnienie reszty |
 | Odkrycie poprawnej | 4 mignięcia po 320 ms | zielone pole, potem przesunięcie drabinki (900 ms) |
 | Odkrycie błędnej | 600 ms | czerwone pole zaznaczonej + zielone poprawnej |
 | 50:50 | 500 ms | dwie odpowiedzi gasną (fade + lekkie zmniejszenie) |
@@ -84,6 +84,11 @@ Pomarańcz (jasny) i zieleń (ciemna) różnią się też jasnością, a poprawn
 - Wszystkie urządzenia pokazują ten sam moment w tym samym czasie: o kolejności decyduje stan z serwera, a nie animacja.
 - Animacja nie może blokować kolejnego stanu – jeśli prowadzący kliknie szybciej, ekran przechodzi od razu do nowego stanu.
 - `prefers-reduced-motion` wyłącza ruch (reguła w `style.css`).
+
+### Spójne oznaczenia
+- Szczebel gwarantowany: **★ zaraz po numerze** szczebla i pogrubiona biała kwota – na projektorze, tablecie i u prowadzącego.
+- Poprawna / błędna: kolor **i** ikona ✓ / ✗ (projektor – własne elementy, pozostałe ekrany – klasa `.lz--mark`).
+- Słupki publiczności i „głosu sali”: poziome, proporcjonalne do procentów (bez skalowania do maksimum), najwyższy złoty po zamknięciu.
 
 ## 7. Dźwięk
 - Gra dźwięk **tylko projektor** (głośniki w sali). Telefony i tablet są ciche (najwyżej wibracja na telefonie przy telefonie do przyjaciela).

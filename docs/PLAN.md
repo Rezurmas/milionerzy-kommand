@@ -163,7 +163,7 @@ Konsekwencje dla gry:
 - **„Odkryj”**: serwer porównuje zablokowaną odpowiedź z `correct` i rozsyła wynik (dobrze / źle + poprawna litera) do wszystkich naraz. Prowadzący reaguje razem z salą.
 - **50:50** liczy serwer; nikt wcześniej nie wie, które dwie odpowiedzi znikną.
 - **Eliminacje** ocenia serwer; prowadzący widzi tylko tabelę czasów i to, czy odpowiedź była poprawna, już po zamknięciu rundy.
-- **„Cofnij”** działa tylko do momentu zablokowania odpowiedzi. Po odkryciu wyniku nie da się „odkręcić” błędu bez konta organizatora (przycisk „Korekta wyniku” wymaga hasła organizatora).
+- **„Cofnij”** cofa ostatnie zaznaczenie albo blokadę odpowiedzi – działa do kliknięcia „Odkryj”. Po odkryciu wyniku nie da się go zmienić (korekta wyniku hasłem organizatora – na później).
 - **Zestaw w użyciu jest zablokowany w edytorze** na czas gry na żywo: organizator nie widzi w nim poprawnych odpowiedzi i nie może go edytować, dopóki gra trwa. To ważne, gdy organizator i prowadzący to ta sama osoba.
 - Nadal nie da się ukryć odpowiedzi przed kimś, kto **sam pisał pytania**. Jeśli prowadzący ma nie znać odpowiedzi, pytania przygotowuje inna osoba albo prowadzący importuje gotowy zestaw (CSV/JSON) bez jego przeglądania – import nie pokazuje treści.
 
@@ -190,7 +190,7 @@ Konsekwencje dla gry:
 - Odpowiedź wskazaną na tablecie widać jako „propozycję gracza”. Prowadzący ją akceptuje albo zaznacza sam (gracz może odpowiadać ustnie).
 - Po **Odkryj** panel pokazuje wynik (dobrze / źle), poprawną literę i notatkę / ciekawostkę do przeczytania.
 - Koła ratunkowe: **50:50**, **Publiczność** (start/stop głosowania, pokaż wynik), **Telefon** (wybór ucznia z listy, start 30 s).
-- **Gracz rezygnuje** (zabiera bieżącą kwotę), **Wymień pytanie** (awaryjnie, np. literówka lub obraźliwa treść – serwer losuje inne z tego samego poziomu), **Cofnij** (tylko przed zablokowaniem).
+- **Gracz rezygnuje** (zabiera bieżącą kwotę), **Wymień pytanie** (awaryjnie, np. literówka lub obraźliwa treść – serwer losuje inne z tego samego poziomu), **Cofnij** (zaznaczenie lub blokadę, do odkrycia).
 - Podgląd drabinki, kwoty gwarantowanej i tego, „co gracz zabierze teraz / po błędzie”.
 - Mini-podgląd tego, co jest teraz na projektorze i na tablecie (te same dane co tam, więc też bez poprawnej odpowiedzi).
 
