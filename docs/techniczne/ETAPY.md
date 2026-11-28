@@ -1,6 +1,6 @@
 # Etapy budowy, trudność i podział na agentów
 
-Dokument uzupełnia `docs/PLAN.md` (co budujemy) o **jak i w jakiej kolejności**. Umowa między częściami systemu jest w `docs/PROTOKOL.md`, styl w `docs/STYL.md`.
+Dokument uzupełnia `docs/techniczne/PLAN.md` (co budujemy) o **jak i w jakiej kolejności**. Umowa między częściami systemu jest w `docs/techniczne/PROTOKOL.md`, styl w `docs/techniczne/STYL.md`.
 
 ## Ocena trudności
 
@@ -24,8 +24,8 @@ Dokument uzupełnia `docs/PLAN.md` (co budujemy) o **jak i w jakiej kolejności*
 **Wymagania:**
 - `package.json` z kompletem zależności (agenci nie dodają paczek sami),
 - `server/config.js`, `server/db.js` (SQLite, schemat, funkcje dostępu), `server/ratelimit.js`, `server/index.js` (Express + Socket.IO + statyczne pliki + `/health`),
-- `docs/PROTOKOL.md` – dokładny kształt stanu, zdarzeń i akcji,
-- `docs/STYL.md` + `public/shared/style.css` – tokeny i komponenty z makiet,
+- `docs/techniczne/PROTOKOL.md` – dokładny kształt stanu, zdarzeń i akcji,
+- `docs/techniczne/STYL.md` + `public/shared/style.css` – tokeny i komponenty z makiet,
 - `public/shared/client.js` – połączenie, tokeny, synchronizacja czasu,
 - przykładowy zestaw pytań, miejsca na logo i tło.
 
@@ -81,7 +81,7 @@ Koordynator zbiera uwagi, odrzuca nietrafione, a resztę zleca autorom danych cz
 - Logo i tło dojdą później: kod używa `public/assets/logo.svg` i zmiennej CSS `--bg-image`.
 
 ## Stan (28.11.2026)
-Wszystkie etapy E0–E7 zakończone. `npm test`: 157/157; pełna gra w przeglądarkach (`test/e2e/full-game.js`) bez błędów i bez wycieku odpowiedzi; 30 telefonów bez błędów (ack ≈ 1–4 ms).
+Wszystkie etapy E0–E8 zakończone. `npm test`: 159/159; pełna gra w przeglądarkach (`test/e2e/full-game.js`) bez błędów i bez wycieku odpowiedzi; 30 telefonów bez błędów (ack ≈ 1–4 ms).
 
 | Recenzja | Przed poprawkami | Po poprawkach (recenzja kontrolna) |
 |---|:-:|:-:|
@@ -90,4 +90,11 @@ Wszystkie etapy E0–E7 zakończone. `npm test`: 157/157; pełna gra w przegląd
 | Interaktywność, animacje, czasy | 7 | 9 |
 | Rozrywka | 5–8 | 8 |
 
-**Świadomie na później:** tryb drużyn, reakcje emoji na projektorze, zegar namysłu, pewność typu (×1/×2/×3), eliminacje „poza konkursem”, tryb „losowo spośród poprawnych”, akceptacja imion przed pokazaniem na projektorze, korekta wyniku hasłem organizatora. Logo i tło – do podmiany (`docs/STYL.md`, rozdz. 5).
+### E8 – Poprawki po pierwszych próbach (28.11.2026)
+- tablet: „Gwarantowane” zamiast „Po błędzie”, bez podpisów „Poproś” pod kołami i bez zachęty „Dotknij odpowiedzi…”,
+- projektor: logo w tle pustego pola nad pytaniem (pod nakładkami kół),
+- prowadzący: pasek 5 kroków pytania, wyraźniejsza podpowiedź „co teraz”, numerowane kroki w lobby, **zmiana zestawu pytań między graczami** (`listSets`, `changeSet`),
+- telefon: usunięty trening refleksu,
+- logo z jednego adresu `/assets/logo` (PNG, WebP albo SVG), dokumentacja uporządkowana: `README.md`, `docs/WDROZENIE.md`, `docs/INSTRUKCJA.md`, `docs/techniczne/`.
+
+**Świadomie na później:** tryb drużyn, reakcje emoji na projektorze, zegar namysłu, pewność typu (×1/×2/×3), eliminacje „poza konkursem”, tryb „losowo spośród poprawnych”, akceptacja imion przed pokazaniem na projektorze, korekta wyniku hasłem organizatora. Logo i tło – do podmiany (`docs/techniczne/STYL.md`, rozdz. 5).

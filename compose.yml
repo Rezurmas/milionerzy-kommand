@@ -12,6 +12,8 @@ services:
       SECURE_COOKIES: "1"
     volumes:
       - app_data:/data
+      # logo i tło z katalogu repozytorium – podmiana pliku bez przebudowy obrazu
+      - ./public/assets:/app/public/assets:ro
     expose:
       - "3000"
 

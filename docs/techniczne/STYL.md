@@ -57,12 +57,13 @@ Pomarańcz (jasny) i zieleń (ciemna) różnią się też jasnością, a poprawn
 | `.card`, `.label`, `.money`, `.dot.is-on` | panele prowadzącego i organizatora |
 | `.anim-fade` `.anim-rise` `.anim-left` `.anim-right` `.anim-pop` | proste wejścia |
 
-## 5. Logo i tło (dojdą później)
-- **Logo:** `public/assets/logo.svg` (teraz tymczasowe). Prawdziwe logo wystarczy podmienić pod tą samą nazwą albo wrzucić `logo.png` i zmienić `src` w znacznikach `<img>` logo. Ekrany używają logo przez `<img src="/assets/logo.svg" alt="Droga do Miliona">`.
+## 5. Logo i tło
+- **Logo:** wszystkie ekrany wczytują `/assets/logo`. Serwer zwraca pierwszy istniejący plik z `public/assets/logo.png`, `logo.webp`, `logo.svg` (teraz tymczasowe `logo.svg`). Własne logo = wrzucenie `logo.png` obok, bez zmian w kodzie.
+- **Logo w tle projektora:** w pustym polu nad pytaniem (1254 × 384 px sceny 1920×1080, x 60–1314, y 176–560) logo ma najwyżej 1100 × 340 px i przezroczystość 18 %. Nakładki kół (publiczność, głos sali, telefon), obrazek pytania i karty końca rundy gaszą je. Przy długim pytaniu pole maleje do 220 px. Plik źródłowy: poziome 2200 × 680 px albo kwadratowe 680 × 680 px, PNG z przezroczystym tłem (albo SVG).
 - **Tło:** w `style.css` jest zmienna `--bg-image: none`. Po dodaniu pliku `public/assets/tlo.jpg` ustaw w `:root`:
   `--bg-image: linear-gradient(rgba(5,8,36,.55), rgba(5,8,36,.55)), url('/assets/tlo.jpg');`
   Granatowa warstwa 55% przyciemnia zdjęcie tak, że napisy bez pola (imię gracza, podpisy) zachowują kontrast ≥ 4,5:1. Jaśniejsze zdjęcie = mocniejsza warstwa (do .7). Gradient sceny zostaje pod spodem jako zapas.
-- **Logo – proporcje:** ekrany ograniczają logo wysokością i szerokością (`max-height` / `max-width`), więc pasuje logo poziome i kwadratowe. Najlepiej SVG z tekstem zamienionym na krzywe albo PNG z przezroczystym tłem (≥ 1200 px szerokości). Napis w SVG wczytanym przez `<img>` nie widzi fontów strony.
+- **Logo – proporcje:** ekrany ograniczają logo wysokością i szerokością (`max-height` / `max-width`), więc pasuje logo poziome i kwadratowe. Najlepiej SVG z tekstem zamienionym na krzywe albo PNG z przezroczystym tłem (2200 × 680 px dla logo poziomego). Napis w SVG wczytanym przez `<img>` nie widzi fontów strony.
 - Ekrany nie mogą zakładać konkretnego wyglądu tła – tekst musi być czytelny na ciemnym, zróżnicowanym obrazie (dlatego pola mają pełne wypełnienie, a nie przezroczyste).
 
 ## 6. Ruch – czasy animacji (wspólne dla wszystkich ekranów)

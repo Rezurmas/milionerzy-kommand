@@ -30,8 +30,10 @@ games.create({ ownerId, setId, ladder, settings }) // → { id, pin, hostToken }
 games.end(gameId)                                   // kończy grę, zdejmuje blokadę zestawu, zapisuje historię
 games.regenerateHostToken(gameId)                   // → nowy hostToken (stary przestaje działać)
 games.summary(gameId)                               // → { id, pin, status, phase, players, rounds:[...], createdAt } | null
+games.setsFor(gameId)                               // → [{ id, name, questions, fff, current, available, reason }] – zestawy właściciela gry (bez treści pytań)
+games.changeSet(gameId, setId)                      // → { setId, setName }; rzuca .code = 'WRONG_PHASE' | 'SET_NOT_FOUND' | 'SAME_SET' | 'SET_LOCKED' | 'SET_TOO_SMALL'
 ```
-Gra trzyma **kopię** zestawu z chwili utworzenia (edycja zestawu nie zmienia gry na żywo). Na czas gry `question_sets.locked_by_game_id = gameId`; `end()` zdejmuje blokadę. Po restarcie serwera menedżer wczytuje gry ze `status = 'live'`.
+Gra trzyma **kopię** zestawu z chwili utworzenia albo zmiany zestawu (edycja zestawu nie zmienia gry na żywo). Prowadzący może między graczami przełączyć grę na inny zestaw tego samego organizatora (`changeSet`); stan widziany przez prowadzącego ma wtedy `game.setName`. Na czas gry `question_sets.locked_by_game_id = gameId`; `end()` zdejmuje blokadę. Po restarcie serwera menedżer wczytuje gry ze `status = 'live'`.
 
 ## 2. Format zestawu pytań
 
@@ -151,6 +153,8 @@ Typy `fx`: `joined {name}`, `fffStart`, `fffAnswer {count}`, `fffResults`, `winn
 | `phoneEnd` | – | podczas telefonu | koniec przed czasem |
 | `denyRequest` | – | gdy jest prośba z tabletu | odrzuca prośbę o koło |
 | `toLobby` | – | `GAME_OVER`, `WIN`, `FFF_RESULTS` | → `LOBBY` |
+| `listSets` | – | każda | ack `{ ok, sets: [...] }` – zestawy organizatora do wyboru (nazwa, liczba pytań, czy dostępny) |
+| `changeSet` | `{ setId }` | `LOBBY`, `GAME_OVER`, `WIN` | inny zestaw pytań dla kolejnych graczy → `LOBBY`; uczestnicy, historia i ranking typerów zostają, licznik użytych pytań od zera; blokada zestawu przechodzi na nowy |
 | `endGame` | – | każda | → `ENDED` (wszystkim) |
 
 Zaznaczenie i blokada czyszczą prośbę o koło. Zaznaczenie odpowiedzi usuniętej przez 50:50 → `INVALID`. Koło można użyć raz w grze gracza. Podczas głosowania/telefonu nie można blokować odpowiedzi.

@@ -397,7 +397,7 @@ milionerzy-game/
 │   ├── backup.sh           # kopia bazy (cron)
 │   └── create-admin.js     # założenie konta organizatora
 ├── test/                   # testy zasad gry, test filtra, symulacja 30 klientów
-└── docs/PLAN.md, docs/DEPLOY.md
+└── docs/techniczne/PLAN.md, docs/DEPLOY.md
 ```
 
 ---

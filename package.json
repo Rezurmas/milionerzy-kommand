@@ -1,14 +1,15 @@
 {
   "name": "droga-do-miliona",
   "version": "1.0.0",
-  "description": "Klasowy teleturniej z drabinką do miliona – serwer, projektor, prowadzący, tablet, telefony",
+  "description": "Klasowy teleturniej z drabinką do miliona – projektor, panel prowadzącego, tablet gracza i telefony uczniów",
   "main": "server/index.js",
   "scripts": {
     "start": "node --disable-warning=ExperimentalWarning server/index.js",
     "dev": "node --disable-warning=ExperimentalWarning --watch server/index.js",
     "test": "node --disable-warning=ExperimentalWarning --test \"test/**/*.test.js\"",
     "create-admin": "node --disable-warning=ExperimentalWarning scripts/create-admin.js",
-    "sim": "node --disable-warning=ExperimentalWarning test/sim.js"
+    "sim": "node --disable-warning=ExperimentalWarning test/sim.js",
+    "e2e": "node --disable-warning=ExperimentalWarning test/e2e/full-game.js --port 3400"
   },
   "repository": {
     "type": "git",

@@ -13,6 +13,7 @@ services:
       - "3000:3000"
     volumes:
       - app_data_local:/data
+      - ./public/assets:/app/public/assets:ro
 
 volumes:
   app_data_local:
