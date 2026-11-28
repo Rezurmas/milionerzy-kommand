@@ -140,7 +140,7 @@ function createManager(ctx) {
 
     const { entry, deps } = makeEntry({ id, pin, ownerId: ownerId ?? null, setId: set.id, setName: set.name, hostTokenHash, createdAt: clock.now() });
     // Gra dostaje kopię zestawu z tej chwili.
-    entry.game = createGame({ ...deps, id, pin, joinUrl, qr, ladder: lad, settings: sets, setData: JSON.parse(JSON.stringify(set.data)) });
+    entry.game = createGame({ ...deps, id, pin, joinUrl, qr, ladder: lad, settings: sets, setData: { ...JSON.parse(JSON.stringify(set.data)), name: set.name } });
 
     db.transaction(() => {
       db.games.insert({
@@ -196,6 +196,57 @@ function createManager(ctx) {
       rounds: (Array.isArray(s.history) ? s.history : []).map((h) => ({ name: h.name, amount: h.amount, reason: h.reason, level: h.level, at: h.at })),
       createdAt: row.createdAt, ownerId: row.ownerId, setId: row.setId, setName: (row.config && row.config.setName) || null,
     };
+  }
+
+  // ---------- Zmiana zestawu między graczami ----------
+  const ownsSet = (entry, set) => !!set && (entry.ownerId == null || set.ownerId == null || String(set.ownerId) === String(entry.ownerId));
+
+  // Zestawy organizatora do wyboru w panelu prowadzącego (bez treści pytań).
+  function setsFor(gameId) {
+    const entry = entries.get(String(gameId));
+    if (!entry || entry.ownerId == null) return [];
+    return db.sets.list(entry.ownerId).map((it) => {
+      const set = db.sets.get(it.id);
+      const norm = normalizeSet(set ? set.data : null);
+      const current = it.id === entry.setId;
+      const lockedElsewhere = !!(set && set.lockedByGameId && set.lockedByGameId !== entry.id && !lockIsStale(set.lockedByGameId));
+      const tooSmall = norm.questions.length < MIN_QUESTIONS || norm.fffQuestions.length < MIN_FFF;
+      return {
+        id: it.id, name: it.name,
+        questions: norm.questions.length, fff: norm.fffQuestions.length,
+        current,
+        available: !current && !lockedElsewhere && !tooSmall,
+        reason: current ? 'w grze' : lockedElsewhere ? 'używany w innej grze' : tooSmall ? 'za mało pytań' : null,
+      };
+    });
+  }
+
+  function changeSet(gameId, setId) {
+    const entry = entries.get(String(gameId));
+    if (!entry || entry.ended) throw codeError('GAME_NOT_FOUND', 'Gra nie istnieje albo się zakończyła.');
+    if (!entry.game.canChangeSet()) throw codeError('WRONG_PHASE', 'Zestaw można zmienić w lobby albo po zakończeniu rundy gracza.');
+    const set = setId != null && typeof setId === 'string' ? db.sets.get(setId) : null;
+    if (!ownsSet(entry, set)) throw codeError('SET_NOT_FOUND', 'Nie ma takiego zestawu pytań.');
+    if (set.id === entry.setId) throw codeError('SAME_SET', 'Ten zestaw jest już w grze.');
+    if (set.lockedByGameId && set.lockedByGameId !== entry.id && !lockIsStale(set.lockedByGameId)) {
+      throw codeError('SET_LOCKED', 'Ten zestaw jest używany w innej trwającej grze.');
+    }
+    const norm = normalizeSet(set.data);
+    if (norm.questions.length < MIN_QUESTIONS || norm.fffQuestions.length < MIN_FFF) {
+      throw codeError('SET_TOO_SMALL', `Zestaw musi mieć co najmniej ${MIN_QUESTIONS} poprawnych pytań i ${MIN_FFF} pytanie eliminacyjne.`);
+    }
+    const row = db.games.get(entry.id);
+    const r = entry.game.replaceSet({ ...JSON.parse(JSON.stringify(set.data)), name: set.name });
+    if (!r.ok) throw codeError(r.error, r.message);
+    entry.setId = set.id;
+    entry.setName = set.name;
+    db.transaction(() => {
+      db.sets.unlockByGame(entry.id);
+      db.sets.lock(set.id, entry.id);
+      db.games.setSet(entry.id, set.id, { ...((row && row.config) || {}), setName: set.name });
+    });
+    saveNow(entry);
+    return { setId: set.id, setName: set.name };
   }
 
   // ---------- Wyszukiwanie (dla realtime.js) ----------
@@ -275,6 +326,8 @@ function createManager(ctx) {
     end,
     regenerateHostToken,
     summary,
+    setsFor,
+    changeSet,
     count: () => entries.size,
     list: () => [...entries.values()],
     shutdown,

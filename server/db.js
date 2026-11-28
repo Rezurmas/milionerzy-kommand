@@ -1,6 +1,6 @@
 'use strict';
 // Warstwa danych: SQLite wbudowany w Node (node:sqlite). Jeden plik bazy, synchroniczne zapytania.
-// Zestawy pytań trzymamy jako JSON (format z docs/PROTOKOL.md, rozdz. 2).
+// Zestawy pytań trzymamy jako JSON (format z docs/techniczne/PROTOKOL.md, rozdz. 2).
 const fs = require('node:fs');
 const path = require('node:path');
 const crypto = require('node:crypto');
@@ -106,6 +106,7 @@ function open(file) {
     gameLive: q("SELECT * FROM games WHERE status = 'live'"),
     gameByOwner: q('SELECT * FROM games WHERE owner_id = ? ORDER BY created_at DESC LIMIT ?'),
     gameSaveState: q('UPDATE games SET state_json = ?, updated_at = ? WHERE id = ?'),
+    gameSetSet: q('UPDATE games SET set_id = ?, config_json = ?, updated_at = ? WHERE id = ?'),
     gameSetHostToken: q('UPDATE games SET host_token_hash = ?, updated_at = ? WHERE id = ?'),
     gameEnd: q("UPDATE games SET status = 'ended', state_json = COALESCE(?, state_json), ended_at = ?, updated_at = ? WHERE id = ?"),
   };
@@ -209,6 +210,7 @@ function open(file) {
       listByOwner: (ownerId, limit = 100) => st.gameByOwner.all(ownerId, limit).map(gameRow),
       saveState: (id, state) => { st.gameSaveState.run(JSON.stringify(state), now(), String(id)); },
       setHostTokenHash: (id, hash) => { st.gameSetHostToken.run(hash, now(), String(id)); },
+      setSet: (id, setId, config) => { st.gameSetSet.run(setId || null, JSON.stringify(config || {}), now(), String(id)); },
       end(id, state) {
         const t = now();
         st.gameEnd.run(state ? JSON.stringify(state) : null, t, t, String(id));

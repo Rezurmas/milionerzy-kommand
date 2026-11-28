@@ -1,5 +1,5 @@
 'use strict';
-// Czysta maszyna stanów jednej gry (docs/PROTOKOL.md, rozdz. 4.5 i 10).
+// Czysta maszyna stanów jednej gry (docs/techniczne/PROTOKOL.md, rozdz. 4.5 i 10).
 // Bez sieci i bazy: zegar, timery i losowanie są wstrzykiwane, stan jest zwykłym obiektem JSON.
 const fff = require('./fff');
 const rules = require('./rules');
@@ -1172,6 +1172,27 @@ function createGame(opts = {}) {
       return null;
     },
     setJoinInfo(joinUrl, qr) { s.joinUrl = joinUrl; s.qr = qr; },
+    // Zmiana zestawu pytań między graczami (games.changeSet). Gra wraca do lobby z nowym zestawem;
+    // uczestnicy, wyniki, ranking typerów i drabinka zostają.
+    canChangeSet: () => !s.revealing && ['LOBBY', 'GAME_OVER', 'WIN'].includes(s.phase),
+    replaceSet(setData) {
+      if (s.phase === 'ENDED') return fail('GAME_ENDED');
+      if (s.revealing || !inPhase('LOBBY', 'GAME_OVER', 'WIN')) return fail('WRONG_PHASE', 'Zestaw można zmienić w lobby albo po zakończeniu rundy gracza.');
+      const set = normalizeSet(setData);
+      s.setName = set.name;
+      s.questions = set.questions;
+      s.fffQuestions = set.fffQuestions;
+      s.usedQuestions = [];
+      s.revealedQuestions = [];
+      s.usedFff = [];
+      s.revealedFff = [];
+      s.round = null;
+      s.fff = null;
+      s.showRules = false;
+      s.phase = 'LOBBY';
+      commit();
+      return ok({ setName: set.name });
+    },
     // Zakończenie z zewnątrz (games.end) – jak endGame.
     forceEnd() {
       if (s.phase === 'ENDED') return;

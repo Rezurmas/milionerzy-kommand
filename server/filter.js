@@ -1,5 +1,5 @@
 'use strict';
-// Stan widziany przez rolę (docs/PROTOKOL.md, rozdz. 5 i 5.1).
+// Stan widziany przez rolę (docs/techniczne/PROTOKOL.md, rozdz. 5 i 5.1).
 // Zasada: obiekt budowany OD ZERA z listy dozwolonych pól – nic nie jest kopiowane hurtem ze stanu
 // wewnętrznego. `correct`, `fiftyRemove` i `note` pytania nie wychodzą przed Q_REVEAL do nikogo
 // (wyjątek: po rezygnacji w GAME_OVER `result.correct`). Rozkład typów sali dopiero od Q_LOCKED.
@@ -44,6 +44,7 @@ function buildGame(s, role) {
     joinLocked: bool(s.joinLocked),
   };
   if ((role === 'host' || role === 'screen') && s.phase === 'LOBBY' && typeof s.qr === 'string') g.qr = s.qr;
+  if (role === 'host') g.setName = String(s.setName || '');
   return g;
 }
 

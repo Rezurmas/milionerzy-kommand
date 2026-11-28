@@ -1,5 +1,5 @@
 'use strict';
-// Socket.IO (docs/PROTOKOL.md, rozdz. 4 i 10): dołączanie, parowanie, akcje, rozsyłanie stanu.
+// Socket.IO (docs/techniczne/PROTOKOL.md, rozdz. 4 i 10): dołączanie, parowanie, akcje, rozsyłanie stanu.
 // Każde gniazdo dostaje własny, przefiltrowany stan (filter.js) po każdej zmianie gry.
 const crypto = require('node:crypto');
 const { createLimiter } = require('./ratelimit');
@@ -357,6 +357,16 @@ module.exports = function attachRealtime(io, ctx) {
     if (err) return err;
     if (p.type === 'pair') return doPair(entry, p);
     if (p.type === 'unpair') return doUnpair(entry, p);
+    if (p.type === 'listSets') return { ok: true, sets: games.setsFor(entry.id) };
+    if (p.type === 'changeSet') {
+      try {
+        const r = games.changeSet(entry.id, p.setId);
+        return { ok: true, setName: r.setName };
+      } catch (e) {
+        if (e && e.code) return fail(e.code, e.message);
+        throw e;
+      }
+    }
     const r = entry.game.host(p);
     if (r.ok && p.type === 'kick' && r.kickedPlayerId) {
       for (const s of socketsIn(entry.id)) {

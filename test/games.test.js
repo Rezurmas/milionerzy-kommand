@@ -209,3 +209,67 @@ test('blokada po nieistniejącej grze nie blokuje zestawu', () => {
   assert.equal(db.sets.get(setId).lockedByGameId, g.id);
   games.shutdown();
 });
+
+test('changeSet: zmiana zestawu między graczami – blokady, faza, lista zestawów, restart', () => {
+  const { db, games, userId, setId, ctx } = setup();
+  const code = (fn) => { try { fn(); return null; } catch (e) { return e.code; } };
+  const g = games.create({ ownerId: userId, setId });
+  const entry = games.byId(g.id);
+  const other = makeSet();
+  other.name = 'Drugi';
+  other.questions.forEach((q) => { q.text = 'Inne ' + q.text; });
+  const otherId = db.sets.create(userId, 'Drugi', other);
+  const small = makeSet({ perLevel: 1 });
+  small.questions.pop();
+  const smallId = db.sets.create(userId, 'Mały', small);
+  const foreignId = db.sets.create(db.users.create('inny', 'hash'), 'Cudzy', makeSet());
+
+  const list = games.setsFor(g.id);
+  const byName = Object.fromEntries(list.map((s) => [s.name, s]));
+  assert.equal(byName.Zestaw.current, true);
+  assert.equal(byName.Zestaw.available, false);
+  assert.equal(byName.Drugi.available, true);
+  assert.equal(byName['Mały'].available, false);
+  assert.equal(byName['Mały'].reason, 'za mało pytań');
+  assert.ok(!list.some((s) => s.name === 'Cudzy'), 'cudzy zestaw na liście');
+  assert.ok(!JSON.stringify(list).includes('Pytanie numer'), 'treść pytań na liście');
+
+  assert.equal(code(() => games.changeSet(g.id, setId)), 'SAME_SET');
+  assert.equal(code(() => games.changeSet(g.id, smallId)), 'SET_TOO_SMALL');
+  assert.equal(code(() => games.changeSet(g.id, foreignId)), 'SET_NOT_FOUND');
+  assert.equal(code(() => games.changeSet(g.id, 'nie_ma')), 'SET_NOT_FOUND');
+
+  // w trakcie rundy nie wolno
+  entry.game.state.phase = 'Q_READY';
+  assert.equal(code(() => games.changeSet(g.id, otherId)), 'WRONG_PHASE');
+  entry.game.state.phase = 'GAME_OVER';
+  entry.game.state.usedQuestions = ['q1', 'q2'];
+
+  const r = games.changeSet(g.id, otherId);
+  assert.equal(r.setName, 'Drugi');
+  assert.equal(entry.game.state.setName, 'Drugi');
+  assert.equal(games.byId(g.id).game.state.setName, 'Drugi');
+  assert.equal(entry.game.phase, 'LOBBY');
+  assert.equal(entry.game.state.round, null);
+  assert.deepEqual(entry.game.state.usedQuestions, []);
+  assert.ok(entry.game.state.questions.every((q) => q.text.startsWith('Inne ')));
+  assert.equal(db.sets.get(otherId).lockedByGameId, g.id);
+  assert.equal(db.sets.get(setId).lockedByGameId, null);
+  assert.equal(db.games.get(g.id).setId, otherId);
+  assert.equal(db.games.get(g.id).config.setName, 'Drugi');
+  assert.equal(games.summary(g.id).setName, 'Drugi');
+  // stary zestaw wolny dla nowej gry
+  const g2 = games.create({ ownerId: userId, setId });
+  assert.equal(games.setsFor(g.id).find((s) => s.id === setId).reason, 'używany w innej grze');
+  assert.equal(code(() => games.changeSet(g.id, setId)), 'SET_LOCKED');
+  games.end(g2.id);
+
+  // po restarcie gra ma nowy zestaw i blokadę
+  games.shutdown();
+  const again = createManager(ctx);
+  const e2 = again.byId(g.id);
+  assert.ok(e2.game.state.questions.every((q) => q.text.startsWith('Inne ')));
+  assert.equal(e2.setName, 'Drugi');
+  assert.equal(db.sets.get(otherId).lockedByGameId, g.id);
+  again.shutdown();
+});
