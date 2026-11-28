@@ -164,7 +164,17 @@ async function setPassword(ctx, userId, password) {
 async function ensureAdmin(ctx) {
   const { adminLogin, adminPassword } = ctx.config;
   if (!adminLogin || !adminPassword) return null;
-  if (ctx.db.users.byLogin(adminLogin)) return null;
+  const existing = ctx.db.users.byLogin(adminLogin);
+  if (existing) {
+    // Konto już jest – ADMIN_PASSWORD go nie zmienia. Ostrzegamy, gdy hasła się różnią.
+    if (!(await verifyPassword(adminPassword, existing.password_hash))) {
+      console.warn(`\nUWAGA: konto „${adminLogin}” już istnieje i ma INNE hasło niż ADMIN_PASSWORD (zmienna nie zmienia hasła istniejącego konta).`);
+      console.warn(`Zmiana hasła: node --experimental-sqlite --disable-warning=ExperimentalWarning scripts/create-admin.js ${adminLogin} <nowe-hasło>\n`);
+    } else {
+      console.log(`Konto organizatora „${adminLogin}” gotowe.`);
+    }
+    return null;
+  }
   try {
     const id = await createUser(ctx, adminLogin, adminPassword);
     console.log(`Założono konto organizatora „${adminLogin}”.`);
