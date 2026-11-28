@@ -6,11 +6,10 @@ const { EventEmitter } = require('node:events');
 const QRCode = require('qrcode');
 const svgRenderer = require('qrcode/lib/renderer/svg-tag');
 const { createGame, fromJSON, normalizeLadder, normalizeSettings, normalizeSet } = require('./game');
+const { MIN_QUESTIONS, MIN_FFF, LADDER_MIN, LADDER_MAX } = require('./rules');
 
 const SAVE_MS = 500;          // zapis stanu nie częściej niż co 500 ms (ważne zmiany od razu)
 const IDLE_CHECK_MS = 60 * 1000;
-const MIN_QUESTIONS = 12;
-const MIN_FFF = 1;
 
 function codeError(code, message) {
   const e = new Error(message);
@@ -129,7 +128,7 @@ function createManager(ctx) {
       throw codeError('SET_TOO_SMALL', `Zestaw musi mieć co najmniej ${MIN_QUESTIONS} poprawnych pytań i ${MIN_FFF} pytanie eliminacyjne.`);
     }
     const lad = normalizeLadder(ladder);
-    if (!lad) throw codeError('BAD_LADDER', 'Niepoprawna drabinka kwot (1–20 szczebli, kwoty ≥ 0).');
+    if (!lad) throw codeError('BAD_LADDER', `Niepoprawna drabinka kwot (${LADDER_MIN}–${LADDER_MAX} szczebli, kwoty całkowite rosnące od 1).`);
     const sets = normalizeSettings(settings);
 
     const id = db.newId('g');

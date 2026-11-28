@@ -32,9 +32,11 @@ function answerTime(receivedAt, t0, rttSamples) {
   return Math.max(0, Math.round(receivedAt - t0 - rttOf(rttSamples)));
 }
 
-// Czy odpowiedź wysłano przed końcem: odbiór − RTT/2 ≤ deadline.
+// Czy odpowiedź wysłano przed końcem: odbiór − RTT/2 ≤ deadline. Tu RTT do 1500 ms (jak zapas przy
+// zamykaniu), żeby słaby zasięg nie tracił odpowiedzi; spóźniona i tak ma czas > limitu, więc nie wygra.
+const RTT_ACCEPT_CAP_MS = 1500;
 function inTime(receivedAt, deadline, rttSamples) {
-  return receivedAt - rttOf(rttSamples) / 2 <= deadline;
+  return receivedAt - Math.min(RTT_ACCEPT_CAP_MS, rttRaw(rttSamples)) / 2 <= deadline;
 }
 
 // Sprawdza kształt odpowiedzi; zwraca znormalizowaną kopię albo null.
@@ -93,6 +95,6 @@ function rank(question, answers, players) {
 }
 
 module.exports = {
-  LETTERS, RTT_SAMPLES, RTT_CAP_MS, TIE_MS,
+  LETTERS, RTT_SAMPLES, RTT_CAP_MS, RTT_ACCEPT_CAP_MS, TIE_MS,
   median, rttRaw, rttOf, answerTime, inTime, normalizeAnswer, correctOf, isCorrect, rank,
 };

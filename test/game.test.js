@@ -274,7 +274,7 @@ test('undo cofa ostatnie select/lock po kolei', () => {
 });
 
 test('odkrycie z suspensem: revealing, inne akcje odrzucone, endGame dozwolone', () => {
-  const h = newGame({ settings: { revealDelayMs: 2500 } });
+  const h = newGame({ settings: { revealDelayMs: 2500, suspenseByLevel: false } });
   const { game, clock, fxs } = h;
   const [p] = addPlayers(game, 2);
   toAnswers(game, p.id);
@@ -283,6 +283,7 @@ test('odkrycie z suspensem: revealing, inne akcje odrzucone, endGame dozwolone',
   doAct(game, 'lock');
   doAct(game, 'reveal');
   assert.equal(game.state.revealing, true);
+  assert.equal(game.state.revealAt, clock.now() + 2500);
   assert.equal(game.phase, 'Q_LOCKED');
   assert.equal(game.state.round.result, null);
   assert.equal(fxs[fxs.length - 1].type, 'revealing');
@@ -585,28 +586,113 @@ function fffGame(n = 4, settings = {}) {
   return { ...h, players };
 }
 
-test('eliminacje: korekta RTT – wolne łącze nie przegrywa', () => {
+test('eliminacje: korekta pełnym RTT (dolny kwartyl) – wolne łącze nie przegrywa', () => {
   const { game, clock, players } = fffGame(3);
   const [a, b, c] = players;
-  for (let i = 0; i < 7; i++) { game.addRtt(a.id, 20); game.addRtt(b.id, 400); }
-  game.addRtt(b.id, 5000); // pojedynczy skok nie psuje mediany
+  for (let i = 0; i < 7; i++) { game.addRtt(a.id, 20); game.addRtt(b.id, 300); }
+  game.addRtt(b.id, 5000); // pojedynczy skok nie zmienia dolnego kwartyla
   doAct(game, 'startFff');
   const t0 = game.state.fff.t0;
   const order = ['B', 'D', 'A', 'C'];
-  must(game.playFff(a.id, order, t0 + 1100)); // 1100 − 10 = 1090
-  must(game.playFff(b.id, order, t0 + 1250)); // 1250 − 200 = 1050
+  // ta sama reakcja 1000 ms od zobaczenia: A widzi po 10 ms, odpowiedź dociera po kolejnych 10 ms; B: 150 + 150
+  must(game.playFff(a.id, order, t0 + 10 + 1000 + 10)); // 1020 − 20 = 1000
+  must(game.playFff(b.id, order, t0 + 150 + 1000 + 150)); // 1300 − 300 = 1000
   assert.equal(game.playFff(a.id, order, t0 + 1300).error, 'ALREADY_ANSWERED');
   must(game.playFff(c.id, ['A', 'B', 'C', 'D'], t0 + 500));
   // wszyscy odpowiedzieli → auto-zamknięcie
   assert.equal(game.phase, 'FFF_RESULTS');
   const f = game.state.fff;
-  assert.deepEqual(f.results.map((r) => [r.playerId, r.timeMs, r.ok]), [[b.id, 1050, true], [a.id, 1090, true], [c.id, 500, false]]);
-  assert.equal(f.winnerId, b.id);
-  assert.equal(f.tie, true); // 40 ms ≤ 100 ms
-  doAct(game, 'confirmWinner', { playerId: a.id });
-  assert.equal(game.state.round.playerId, a.id);
+  assert.deepEqual(f.results.map((r) => [r.playerId, r.timeMs, r.ok]), [[a.id, 1000, true], [b.id, 1000, true], [c.id, 500, false]]);
+  assert.equal(f.tie, true, 'ta sama reakcja = remis, nie przegrana wolniejszego łącza');
+  assert.deepEqual(f.tieCandidates, [a.id, b.id]);
+  doAct(game, 'confirmWinner', { playerId: b.id });
+  assert.equal(game.state.round.playerId, b.id);
   assert.equal(game.phase, 'INTRO_PLAYER');
   clock.advance(60000);
+});
+
+test('eliminacje: oszust zawyżający RTT zyskuje najwyżej 600 ms', () => {
+  const { game, players } = fffGame(3);
+  const [cheat, honest] = players;
+  for (let i = 0; i < 7; i++) { game.addRtt(cheat.id, 2900); game.addRtt(honest.id, 20); }
+  doAct(game, 'startFff');
+  const t0 = game.state.fff.t0;
+  const order = ['B', 'D', 'A', 'C'];
+  must(game.playFff(honest.id, order, t0 + 1220)); // 1200 ms
+  must(game.playFff(cheat.id, order, t0 + 2220)); // naprawdę o 1 s później: 2220 − 600 = 1620
+  doAct(game, 'closeFff');
+  const f = game.state.fff;
+  assert.equal(f.winnerId, honest.id);
+  assert.deepEqual(f.results.map((r) => r.timeMs), [1200, 1620]);
+});
+
+test('eliminacje: przyjęcie do deadline (odbiór − RTT/2), zapas przy zamykaniu zależny od RTT', () => {
+  const { game, clock, players } = fffGame(3);
+  const [a, b] = players;
+  for (let i = 0; i < 7; i++) { game.addRtt(a.id, 400); game.addRtt(b.id, 1400); }
+  doAct(game, 'startFff');
+  const f = game.state.fff;
+  assert.equal(f.deadline, f.t0 + 20000, 'order: fffSeconds');
+  assert.equal(f.closeAt, f.deadline + 1400, 'zapas = największe RTT (500–1500 ms)');
+  // a: RTT 400 → przyjęta, gdy odbiór − 200 ≤ deadline
+  must(game.playFff(a.id, ['B', 'D', 'A', 'C'], f.deadline + 200));
+  // b: RTT 1400 → przyjęta do deadline + 700, później TOO_LATE; czas liczony z limitem 600
+  assert.equal(game.playFff(b.id, ['B', 'D', 'A', 'C'], f.deadline + 701).error, 'TOO_LATE');
+  must(game.playFff(b.id, ['B', 'D', 'A', 'C'], f.deadline + 700));
+  assert.equal(game.state.fff.answers[b.id].timeMs, 20000 + 700 - 600);
+  clock.advance(20000 + 1399);
+  assert.equal(game.phase, 'FFF_QUESTION');
+  clock.advance(1);
+  assert.equal(game.phase, 'FFF_RESULTS');
+  assert.equal(game.state.fff.revealAt, clock.now() + 6000, 'revealAt = zamknięcie + fffRevealMs');
+
+  // bez pomiarów zapas 500 ms
+  const h = fffGame(2);
+  doAct(h.game, 'startFff');
+  assert.equal(h.game.state.fff.closeAt, h.game.state.fff.deadline + 500);
+});
+
+test('eliminacje typu single trwają fffSingleSeconds', () => {
+  const h = newGame({ settings: { fffSeconds: 30, fffSingleSeconds: 9 }, setData: makeSet({ fffCount: 2 }) });
+  addPlayers(h.game, 2);
+  const seen = {};
+  for (let i = 0; i < 2; i++) {
+    doAct(h.game, 'startFff');
+    const f = h.game.state.fff;
+    const q = h.game.state.fffQuestions.find((x) => x.id === f.questionId);
+    seen[q.type] = f.deadline - f.t0;
+    doAct(h.game, 'closeFff');
+  }
+  assert.deepEqual(seen, { order: 30000, single: 9000 });
+});
+
+test('eliminacje: remis → drawTie losuje spośród remisujących', () => {
+  for (let seed = 1; seed <= 12; seed++) {
+    const h = newGame({ seed, setData: makeSet({ fffCount: 1 }) });
+    const ps = addPlayers(h.game, 4);
+    doAct(h.game, 'startFff');
+    const t0 = h.game.state.fff.t0;
+    const order = ['B', 'D', 'A', 'C'];
+    must(h.game.playFff(ps[0].id, order, t0 + 1000));
+    must(h.game.playFff(ps[1].id, order, t0 + 1060));
+    must(h.game.playFff(ps[2].id, order, t0 + 1100));
+    must(h.game.playFff(ps[3].id, order, t0 + 1101)); // 101 ms – poza remisem
+    const f = h.game.state.fff;
+    assert.equal(f.tie, true);
+    assert.deepEqual(f.tieCandidates, [ps[0].id, ps[1].id, ps[2].id]);
+    doAct(h.game, 'drawTie');
+    assert.equal(f.tie, false);
+    assert.deepEqual(f.tieCandidates, []);
+    assert.ok([ps[0].id, ps[1].id, ps[2].id].includes(f.winnerId));
+    const fx = h.fxs.find((x) => x.type === 'tieDraw');
+    assert.equal(fx.winnerId, f.winnerId);
+    assert.deepEqual(fx.candidates.map((c) => c.id), [ps[0].id, ps[1].id, ps[2].id]);
+    assert.equal(act(h.game, 'drawTie').error, 'NO_TIE');
+    doAct(h.game, 'confirmWinner');
+    assert.equal(h.game.state.round.playerId, f.winnerId);
+  }
+  const h = fffGame(2);
+  assert.equal(act(h.game, 'drawTie').error, 'WRONG_PHASE');
 });
 
 test('eliminacje: bez remisu, nikt poprawnie, zamknięcie po czasie', () => {
@@ -632,7 +718,7 @@ test('eliminacje: bez remisu, nikt poprawnie, zamknięcie po czasie', () => {
   assert.equal(h.game.phase, 'FFF_QUESTION');
 });
 
-test('eliminacje: grający już w fotelu i rozłączeni wykluczeni; walidacja odpowiedzi; spóźnienie', () => {
+test('eliminacje: grający już w fotelu wykluczeni; rozłączeni zostają w wynikach; walidacja; spóźnienie', () => {
   const { game, clock, players } = fffGame(4);
   const [a, b, c, d] = players;
   toAnswers(game, a.id);
@@ -645,12 +731,36 @@ test('eliminacje: grający już w fotelu i rozłączeni wykluczeni; walidacja od
   assert.equal(game.playFff(b.id, 'B', t0 + 100).error, 'BAD_ANSWER');
   must(game.playFff(b.id, ['b', 'd', 'a', 'c'], t0 + 300));
   must(game.playFff(c.id, ['B', 'D', 'A', 'C'], t0 + 200));
-  game.setPlayerConnected(c.id, false);
+  game.setPlayerConnected(c.id, false); // najszybszy się rozłącza
+  game.setPlayerConnected(d.id, false); // ostatni niegłosujący też – to nie zamyka eliminacji
+  assert.equal(game.phase, 'FFF_QUESTION', 'rozłączenie nie zamyka eliminacji');
   assert.equal(game.playFff(d.id, ['B', 'D', 'A', 'C'], t0 + 20001).error, 'TOO_LATE');
   clock.advance(21000);
-  const ids = game.state.fff.results.map((r) => r.playerId);
-  assert.deepEqual(ids, [b.id], 'rozłączony c i grający a nie są w rankingu');
-  assert.equal(game.state.fff.winnerId, b.id);
+  const rows = game.state.fff.results.map((r) => [r.playerId, r.connected]);
+  assert.deepEqual(rows, [[c.id, false], [b.id, true]], 'rozłączony c zostaje (connected:false), grający a – nie');
+  assert.equal(game.state.fff.winnerId, c.id, 'zwycięzca rozłączony – decyduje prowadzący');
+  doAct(game, 'confirmWinner', { playerId: b.id });
+  assert.equal(game.state.round.playerId, b.id);
+});
+
+test('eliminacje: po wyczerpaniu puli najpierw pytania bez pokazanych wyników', () => {
+  const h = newGame({ setData: makeSet({ fffCount: 3 }) });
+  addPlayers(h.game, 1);
+  // f1 pokazane, f2 przerwane restartem bez wyników (symulacja: użyte, nieodkryte)
+  doAct(h.game, 'startFff');
+  const first = h.game.state.fff.questionId;
+  doAct(h.game, 'closeFff');
+  doAct(h.game, 'startFff');
+  const second = h.game.state.fff.questionId;
+  h.game.state.revealedFff = h.game.state.revealedFff.filter((x) => x !== second);
+  h.game.state.fff.closed = true; // bez closeFff – wyników nie pokazano
+  h.game.state.phase = 'FFF_RESULTS';
+  doAct(h.game, 'startFff');
+  const third = h.game.state.fff.questionId;
+  doAct(h.game, 'closeFff');
+  assert.equal(new Set([first, second, third]).size, 3);
+  doAct(h.game, 'startFff');
+  assert.equal(h.game.state.fff.questionId, second, 'wraca pytanie, którego wyników nie pokazano');
 });
 
 test('eliminacje: kolejne pytania bez powtórzeń, potem dowolne inne niż ostatnie', () => {
@@ -792,8 +902,13 @@ test('fromJSON z deadline w przeszłości → natychmiastowe zamknięcie (głoso
   json = h.game.toJSON();
   h.clock.advance(60000);
   g = fromJSON(json, { clock: h.clock });
+  assert.equal(g.phase, 'FFF_QUESTION', 'po restarcie eliminacje czekają co najmniej 5 s');
+  h.clock.advance(4999);
+  assert.equal(g.phase, 'FFF_QUESTION');
+  h.clock.advance(1);
   assert.equal(g.phase, 'FFF_RESULTS');
-  assert.equal(g.state.fff.results.length, 0, 'po restarcie gracz rozłączony – wykluczony');
+  assert.deepEqual(g.state.fff.results.map((r) => [r.playerId, r.connected]), [[ps[0].id, false]], 'odpowiedź sprzed restartu zostaje');
+  assert.equal(g.state.fff.winnerId, ps[0].id);
 
   // suspens
   h = newGame({ settings: { revealDelayMs: 3000 } });
@@ -822,4 +937,280 @@ test('onChange: ważne zmiany (zmiana fazy) oznaczone', () => {
   assert.equal(changes[changes.length - 1].important, false);
   doAct(game, 'startFff');
   assert.equal(changes[changes.length - 1].important, true);
+});
+
+// ---------- E7: typowanie publiczności ----------
+
+test('typowanie: otwiera się po 4 odpowiedziach, zamyka przy pierwszym zaznaczeniu, undo nie otwiera', () => {
+  const { game } = newGame();
+  const ps = addPlayers(game, 4);
+  doAct(game, 'assignPlayer', { playerId: ps[0].id });
+  doAct(game, 'startRound');
+  doAct(game, 'showQuestion');
+  assert.equal(game.playTip(ps[1].id, 'A').error, 'NOT_ACTIVE');
+  doAct(game, 'showAnswer'); doAct(game, 'showAnswer'); doAct(game, 'showAnswer');
+  assert.equal(game.playTip(ps[1].id, 'A').error, 'NOT_ACTIVE', 'przed pokazaniem 4 odpowiedzi');
+  doAct(game, 'showAnswer');
+  must(game.playTip(ps[1].id, 'a'));
+  must(game.playTip(ps[1].id, 'C')); // zmiana typu
+  assert.equal(game.state.round.tips.votes[ps[1].id], 'C');
+  assert.equal(game.playTip(ps[0].id, 'A').error, 'NOT_ALLOWED', 'gracz w fotelu nie typuje');
+  assert.equal(game.playTip(ps[2].id, 'X').error, 'BAD_LETTER');
+  doAct(game, 'select', { letter: 'B' });
+  assert.equal(game.playTip(ps[2].id, 'A').error, 'NOT_ACTIVE', 'po zaznaczeniu zamknięte');
+  doAct(game, 'undo');
+  assert.equal(game.phase, 'Q_ANSWERS');
+  assert.equal(game.playTip(ps[2].id, 'A').error, 'NOT_ACTIVE', 'undo nie otwiera');
+});
+
+test('typowanie: acceptProposal też zamyka; 50:50 → typ na usuniętą literę INVALID; bez telefonu nie typuje', () => {
+  const setData = makeSet({ correctFor: () => 'B' });
+  for (const q of setData.questions) q.fiftyRemove = ['A', 'D'];
+  const { game } = newGame({ setData });
+  const ps = addPlayers(game, 3);
+  const nd = doAct(game, 'addPlayer', { name: 'Ola bez telefonu' }).playerId;
+  toAnswers(game, ps[0].id);
+  doAct(game, 'fifty');
+  assert.equal(game.playTip(ps[1].id, 'A').error, 'INVALID');
+  must(game.playTip(ps[1].id, 'C'));
+  assert.equal(game.playTip(nd, 'C').error, 'NOT_ALLOWED');
+  must(game.seatPropose('B'));
+  doAct(game, 'acceptProposal');
+  assert.equal(game.state.round.tips.open, false);
+});
+
+test('typowanie: punkty 10 × szczebel, seria, wymiana pytania kasuje typy, rezygnacja liczy wg correct', () => {
+  const { game, clock } = newGame();
+  const [hot, a, b] = addPlayers(game, 3);
+  toAnswers(game, hot.id);
+  // szczebel 1: a trafia, b nie
+  let q = currentQuestion(game);
+  must(game.playTip(a.id, q.correct));
+  must(game.playTip(b.id, wrongLetter(q)));
+  answer(game, clock, q.correct);
+  assert.deepEqual(game.playerById(a.id).tip, { points: 10, hits: 1, streak: 1, bestStreak: 1 });
+  assert.deepEqual(game.playerById(b.id).tip, { points: 0, hits: 0, streak: 0, bestStreak: 0 });
+  doAct(game, 'next');
+  // szczebel 2: typy, potem wymiana pytania – bez punktów
+  doAct(game, 'showQuestion'); doAct(game, 'showAllAnswers');
+  must(game.playTip(a.id, currentQuestion(game).correct));
+  doAct(game, 'replaceQuestion');
+  assert.deepEqual(game.state.round.tips.votes, {});
+  doAct(game, 'showQuestion'); doAct(game, 'showAllAnswers');
+  q = currentQuestion(game);
+  must(game.playTip(a.id, q.correct));
+  must(game.playTip(b.id, q.correct));
+  answer(game, clock, q.correct);
+  assert.deepEqual(game.playerById(a.id).tip, { points: 30, hits: 2, streak: 2, bestStreak: 2 });
+  assert.deepEqual(game.playerById(b.id).tip, { points: 20, hits: 1, streak: 1, bestStreak: 1 });
+  doAct(game, 'next');
+  // szczebel 3: rezygnacja przed zaznaczeniem – typy oceniane wg result.correct
+  doAct(game, 'showQuestion'); doAct(game, 'showAllAnswers');
+  q = currentQuestion(game);
+  must(game.playTip(a.id, wrongLetter(q)));
+  must(game.playTip(b.id, q.correct));
+  doAct(game, 'walkAway');
+  assert.deepEqual(game.playerById(a.id).tip, { points: 30, hits: 2, streak: 0, bestStreak: 2 });
+  assert.deepEqual(game.playerById(b.id).tip, { points: 50, hits: 2, streak: 2, bestStreak: 2 });
+});
+
+// ---------- E7: pytania, poziomy, wypłaty, suspens ----------
+
+test('poziom pytania skalowany do długości drabinki', () => {
+  const { levelForRung } = require('../server/rules');
+  assert.deepEqual([1, 2, 3].map((r) => levelForRung(r, 3)), [1, 7, 12]);
+  assert.deepEqual([1, 6, 12].map((r) => levelForRung(r, 12)), [1, 6, 12]);
+  const l20 = Array.from({ length: 20 }, (_, i) => levelForRung(i + 1, 20));
+  assert.equal(l20[0], 1);
+  assert.equal(l20[19], 12);
+  for (let i = 1; i < 20; i++) assert.ok(l20[i] >= l20[i - 1], 'poziomy nie maleją');
+
+  // gra z 20 szczeblami: poziomy pytań nie spadają
+  const ladder = Array.from({ length: 20 }, (_, i) => ({ amount: (i + 1) * 100, safe: false }));
+  const { game, clock } = newGame({ ladder, setData: makeSet({ perLevel: 3 }) });
+  const [p] = addPlayers(game, 1);
+  toAnswers(game, p.id);
+  const levels = [];
+  for (let l = 1; l <= 20; l++) {
+    if (l > 1) { doAct(game, 'showQuestion'); doAct(game, 'showAllAnswers'); }
+    levels.push(currentQuestion(game).level);
+    answer(game, clock, currentQuestion(game).correct);
+    doAct(game, 'next');
+  }
+  assert.equal(game.phase, 'WIN');
+  for (let i = 1; i < 20; i++) assert.ok(levels[i] >= levels[i - 1], `szczebel ${i + 1}: ${levels.join(',')}`);
+});
+
+test('pula pytań: najpierw nieużyte, potem wymienione (nieodkryte), na końcu odkryte z questionRepeated', () => {
+  const setData = makeSet({ perLevel: 1 }); // 12 pytań
+  const { game, clock } = newGame({ setData });
+  const [p1, p2, p3] = addPlayers(game, 3);
+  toAnswers(game, p1.id);
+  const replaced = game.state.round.questionId;
+  doAct(game, 'replaceQuestion'); // replaced: użyte, nieodkryte
+  doAct(game, 'showQuestion'); doAct(game, 'showAllAnswers');
+  const revealed = [];
+  for (let l = 1; l <= 11; l++) {
+    assert.equal(game.state.round.questionRepeated, false);
+    revealed.push(game.state.round.questionId);
+    answer(game, clock, currentQuestion(game).correct);
+    doAct(game, 'next');
+    doAct(game, 'showQuestion'); doAct(game, 'showAllAnswers');
+  }
+  // szczebel 12: nieużytych brak → wraca wymienione, nie odkryte
+  assert.equal(game.state.round.questionId, replaced);
+  assert.equal(game.state.round.questionRepeated, false);
+  doAct(game, 'walkAway');
+  // nowy gracz: zostały tylko odkryte → powtórka z ostrzeżeniem
+  doAct(game, 'assignPlayer', { playerId: p2.id });
+  doAct(game, 'startRound');
+  assert.equal(game.state.round.questionRepeated, true);
+  assert.ok([...revealed, replaced].includes(game.state.round.questionId));
+  void p3;
+});
+
+test('fx safeReached po poprawnej odpowiedzi na szczeblu gwarantowanym', () => {
+  const { game, clock, fxs } = newGame();
+  const [p] = addPlayers(game, 1);
+  toAnswers(game, p.id);
+  answer(game, clock, currentQuestion(game).correct);
+  assert.ok(!fxs.some((f) => f.type === 'safeReached'));
+  doAct(game, 'next'); doAct(game, 'showQuestion'); doAct(game, 'showAllAnswers');
+  answer(game, clock, currentQuestion(game).correct);
+  const f = fxs.filter((x) => x.type === 'safeReached');
+  assert.equal(f.length, 1);
+  assert.deepEqual([f[0].level, f[0].amount], [2, 1000]);
+  assert.ok(fxs.indexOf(f[0]) > fxs.findLastIndex((x) => x.type === 'reveal'), 'po fx reveal');
+  // błędna na szczeblu gwarantowanym – bez fx
+  const h = newGame();
+  const [q1] = addPlayers(h.game, 1);
+  toAnswers(h.game, q1.id);
+  answer(h.game, h.clock, currentQuestion(h.game).correct);
+  doAct(h.game, 'next'); doAct(h.game, 'showQuestion'); doAct(h.game, 'showAllAnswers');
+  answer(h.game, h.clock, wrongLetter(currentQuestion(h.game)));
+  assert.ok(!h.fxs.some((x) => x.type === 'safeReached'));
+});
+
+test('suspens zależny od szczebla: ×0,6 / ×1 / ×1,6; revealAt w stanie', () => {
+  const { suspenseMs } = require('../server/rules');
+  const st = { revealDelayMs: 2500, suspenseByLevel: true };
+  assert.deepEqual([1, 4, 5, 9, 10, 12].map((l) => suspenseMs(st, l, 12)), [1500, 1500, 2500, 2500, 4000, 4000]);
+  assert.equal(suspenseMs({ revealDelayMs: 2500, suspenseByLevel: false }, 12, 12), 2500);
+
+  const { game, clock } = newGame({ settings: { revealDelayMs: 2500 } });
+  const [p] = addPlayers(game, 1);
+  toAnswers(game, p.id);
+  doAct(game, 'select', { letter: currentQuestion(game).correct });
+  doAct(game, 'lock');
+  const t = clock.now();
+  doAct(game, 'reveal');
+  assert.equal(game.state.revealAt, t + 1500);
+  clock.advance(1499);
+  assert.equal(game.state.revealing, true);
+  clock.advance(1);
+  assert.equal(game.phase, 'Q_REVEAL');
+  assert.equal(game.state.revealAt, null);
+});
+
+// ---------- E7: uczestnicy ----------
+
+test('addPlayer (bez telefonu): poza eliminacjami, głosowaniem i telefonem; można go posadzić w fotelu', () => {
+  const { game, fxs } = newGame();
+  const [a, b] = addPlayers(game, 2);
+  const r = doAct(game, 'addPlayer', { name: 'Jaś bez telefonu' });
+  const nd = game.playerById(r.playerId);
+  assert.deepEqual([nd.noDevice, nd.connected, nd.tokenHash], [true, false, null]);
+  assert.ok(fxs.some((f) => f.type === 'joined' && f.name === 'Jaś bez telefonu'));
+  assert.equal(act(game, 'addPlayer', { name: '' }).error, 'BAD_NAME');
+  doAct(game, 'lockJoin', { locked: true });
+  doAct(game, 'addPlayer', { name: 'Mimo blokady' }); // prowadzący może zawsze
+  // eliminacje: zamykają się, gdy odpowiedzą wszyscy z telefonem
+  doAct(game, 'startFff');
+  const q = game.state.fffQuestions.find((x) => x.id === game.state.fff.questionId);
+  const good = q.type === 'order' ? q.order : q.correct;
+  assert.equal(game.playFff(nd.id, good).error, 'NOT_ELIGIBLE');
+  must(game.playFff(a.id, good));
+  must(game.playFff(b.id, good));
+  assert.equal(game.phase, 'FFF_RESULTS');
+  // fotel
+  doAct(game, 'confirmWinner', { playerId: nd.id });
+  doAct(game, 'startRound'); doAct(game, 'showQuestion'); doAct(game, 'showAllAnswers');
+  doAct(game, 'audienceStart');
+  must(game.playVote(a.id, 'A'));
+  must(game.playVote(b.id, 'B'));
+  assert.equal(game.state.round.audience.status, 'closed', 'bez telefonu nie blokuje zamknięcia');
+  const h = newGame();
+  const ps = addPlayers(h.game, 2);
+  const nd2 = doAct(h.game, 'addPlayer', { name: 'Kuba' }).playerId;
+  toAnswers(h.game, ps[0].id);
+  assert.equal(act(h.game, 'phoneStart', { friendId: nd2 }).error, 'NOT_CONNECTED');
+});
+
+test('removeDisconnected: usuwa rozłączonych poza fotelem i uczniami bez telefonu', () => {
+  const { game } = newGame();
+  const [hot, a, b, c] = addPlayers(game, 4);
+  doAct(game, 'addPlayer', { name: 'Bez telefonu' });
+  toAnswers(game, hot.id);
+  game.setPlayerConnected(hot.id, false);
+  game.setPlayerConnected(a.id, false);
+  game.setPlayerConnected(b.id, false);
+  const r = doAct(game, 'removeDisconnected');
+  assert.equal(r.removed, 2);
+  assert.deepEqual(game.state.players.map((p) => p.id).sort(), [hot.id, c.id, game.state.players.find((p) => p.noDevice).id].sort());
+  // usunięty nie jest „wyrzucony” – może wrócić tym samym tokenem jako nowy uczestnik
+  assert.equal(game.isKickedToken('hash2'), false);
+});
+
+test('plansza zasad: rules { on } → showRules', () => {
+  const { game } = newGame();
+  doAct(game, 'rules', { on: true });
+  assert.equal(game.state.showRules, true);
+  doAct(game, 'rules', { on: false });
+  assert.equal(game.state.showRules, false);
+  assert.equal(act(game, 'rules', { on: 'tak' }).error, 'BAD_REQUEST');
+});
+
+test('imiona: znaki niewidoczne, wymagana litera lub cyfra, filtr wulgaryzmów', () => {
+  const { checkName } = require('../server/game');
+  const inv = String.fromCharCode(0x3164);
+  const braille = String.fromCharCode(0x2800);
+  const shy = String.fromCharCode(0xad);
+  const zwsp = String.fromCharCode(0x200b);
+  assert.equal(checkName(inv).error, 'BAD_NAME');
+  assert.equal(checkName(braille + braille).error, 'BAD_NAME');
+  assert.equal(checkName(`O${shy}la${zwsp}`).name, 'Ola');
+  assert.equal(checkName('!!!').message, 'Imię musi zawierać literę lub cyfrę.');
+  for (const bad of ['Dupa Jasiu 2137 XD', 'K u r w a', 'kuuurwa', 'J3b4ć', 'CHUJ', 'Pierdolec', 'ch.u.j']) {
+    const r = checkName(bad);
+    assert.equal(r.error, 'BAD_NAME', bad);
+    assert.equal(r.message, 'Wybierz inne imię.', bad);
+  }
+  for (const good of ['Ola', 'Kuba 2', 'Zuzia', 'Hubert', 'Michał', 'Staś', 'Wiktoria', 'Cyprian', 'Jagoda', 'Nazir', 'Uczeń 3', 'Ania-Maria']) {
+    assert.equal(checkName(good).ok, true, good);
+  }
+  const { game } = newGame();
+  assert.equal(game.addPlayer('Kurwa', 'h').message, 'Wybierz inne imię.');
+  const p = must(game.addPlayer('Ola', 'h1')).player;
+  assert.equal(act(game, 'rename', { playerId: p.id, name: 'Chuj' }).error, 'BAD_NAME');
+});
+
+test('fromJSON: stan z wersji 1 (przed E7) jest uzupełniany', () => {
+  const h = newGame();
+  const ps = addPlayers(h.game, 2);
+  toAnswers(h.game, ps[0].id);
+  const v1 = h.game.toJSON();
+  v1.v = 1;
+  delete v1.revealedQuestions; delete v1.revealedFff; delete v1.showRules;
+  for (const p of v1.players) { delete p.tip; delete p.noDevice; }
+  delete v1.round.tips; delete v1.round.questionRepeated;
+  delete v1.settings.fffSingleSeconds; delete v1.settings.suspenseByLevel; delete v1.settings.fffRevealMs;
+  const g = fromJSON(v1, { clock: h.clock });
+  assert.equal(g.state.v, 2);
+  assert.equal(g.state.settings.fffSingleSeconds, 12);
+  assert.deepEqual(g.state.players[1].tip, { points: 0, hits: 0, streak: 0, bestStreak: 0 });
+  doAct(g, 'select', { letter: currentQuestion(g).correct });
+  doAct(g, 'lock');
+  doAct(g, 'reveal');
+  h.clock.advance(10000);
+  assert.equal(g.phase, 'Q_REVEAL');
 });

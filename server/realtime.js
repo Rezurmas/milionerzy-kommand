@@ -1,5 +1,5 @@
 'use strict';
-// Socket.IO (docs/PROTOKOL.md, rozdz. 4): dołączanie, parowanie, akcje, rozsyłanie stanu.
+// Socket.IO (docs/PROTOKOL.md, rozdz. 4 i 10): dołączanie, parowanie, akcje, rozsyłanie stanu.
 // Każde gniazdo dostaje własny, przefiltrowany stan (filter.js) po każdej zmianie gry.
 const crypto = require('node:crypto');
 const { createLimiter } = require('./ratelimit');
@@ -7,10 +7,15 @@ const { filterState, pairingState } = require('./filter');
 
 const PAIR_ALPHABET = 'ABCDEFGHJKLMNPQRSTUVWXYZ23456789';
 const PAIR_TTL_MS = 30 * 60 * 1000;
+const PAIR_MAX_PENDING = 2000;       // oczekujących kodów łącznie
+const PAIR_PER_IP = 20;              // nowych kodów na minutę z IP
 const RTT_EVERY_MS = 3000;
-const JOIN_LIMIT = 10;          // nieudanych prób dołączenia na minutę z jednego IP
-const JOIN_WINDOW_MS = 60 * 1000;
+const WINDOW_MS = 60 * 1000;
+const JOIN_FAIL_LIMIT = 40;          // nieudanych prób dołączenia (bez tokenu) na minutę z IP
+const JOIN_TOKEN_FAIL_LIMIT = 200;   // nieudanych wznowień z tokenem na minutę z IP (bezpiecznik)
+const JOIN_NEW_LIMIT = 60;           // nowych uczestników na minutę z IP w jednej grze
 const TOKEN_MAX = 200;
+const OWN_TOKEN_RE = /^[A-Za-z0-9_-]{22,64}$/; // token wygenerowany przez klienta (PROTOKOL 10.4)
 // fx, które widzą tylko prowadzący i tablet (dotyczą danych niewidocznych dla sali).
 const FX_PRIVATE = { proposal: ['host', 'seat'], lifelineRequest: ['host', 'seat'] };
 
@@ -22,6 +27,10 @@ const MESSAGES = {
   BAD_HOST_TOKEN: 'Nieprawidłowy lub nieaktualny link prowadzącego.',
   KICKED: 'Prowadzący usunął Cię z gry.',
   RATE_LIMIT: 'Za dużo prób dołączenia. Odczekaj minutę.',
+  RATE_LIMIT_NEW: 'Za dużo nowych uczestników z tej sieci. Odczekaj chwilę.',
+  RATE_LIMIT_PAIR: 'Za dużo nowych kodów parowania. Odczekaj minutę.',
+  BUSY: 'Serwer jest zajęty – spróbuj za chwilę.',
+  ALREADY_JOINED: 'To urządzenie już dołączyło do gry.',
   NOT_JOINED: 'Najpierw dołącz do gry.',
   NOT_ALLOWED: 'Ta akcja nie jest dostępna dla tego urządzenia.',
   GAME_ENDED: 'Gra została zakończona.',
@@ -43,11 +52,14 @@ module.exports = function attachRealtime(io, ctx) {
   const { games, config } = ctx;
   if (!games) return;
   const now = ctx.clock ? () => ctx.clock.now() : () => Date.now();
+  const maxPending = Number(config.pairMaxPending) > 0 ? Number(config.pairMaxPending) : PAIR_MAX_PENDING; // nadpisywane w testach
 
-  const joinLimiter = createLimiter({ limit: JOIN_LIMIT, windowMs: JOIN_WINDOW_MS });
+  const failLimiter = createLimiter({ limit: JOIN_FAIL_LIMIT, windowMs: WINDOW_MS });
+  const tokenFailLimiter = createLimiter({ limit: JOIN_TOKEN_FAIL_LIMIT, windowMs: WINDOW_MS });
+  const newLimiter = createLimiter({ limit: JOIN_NEW_LIMIT, windowMs: WINDOW_MS });
+  const pairLimiter = createLimiter({ limit: PAIR_PER_IP, windowMs: WINDOW_MS });
   const blockedUntil = new Map();          // ip → do kiedy zablokowane
-  const pending = new Map();               // pairCode → { code, role, tokenHash, expiresAt }
-  const pendingByToken = new Map();        // tokenHash → pairCode
+  const pending = new Map();               // pairCode → { code, role, tokenHash, token, socketId, expiresAt }
   const queued = new Map();                // gameId → [fx] (rozsyłane razem ze stanem)
 
   // ---------- Pomocnicze ----------
@@ -108,25 +120,23 @@ module.exports = function attachRealtime(io, ctx) {
   // Odłącza gniazdo od gry (bez rozłączania). Aktualizuje status połączenia.
   function unbind(socket) {
     const b = socket.data.b;
-    if (b) {
-      socket.data.b = null;
-      socket.leave(room(b.gameId));
-      if (b.role === 'play') stopRtt(socket);
-      const entry = games.byId(b.gameId);
-      if (entry) {
-        if (b.role === 'play' && !socketsIn(b.gameId).some((s) => s.data.b && s.data.b.playerId === b.playerId)) {
-          entry.game.setPlayerConnected(b.playerId, false);
-        }
-        if ((b.role === 'screen' || b.role === 'seat') && !socketsIn(b.gameId).some((s) => s.data.b && s.data.b.role === b.role)) {
-          entry.game.setDeviceConnected(b.role, false);
-        }
-      }
+    if (!b) return;
+    socket.data.b = null;
+    socket.leave(room(b.gameId));
+    if (b.role === 'play') stopRtt(socket);
+    const entry = games.byId(b.gameId);
+    if (!entry) return;
+    if (b.role === 'play' && !socketsIn(b.gameId).some((s) => s.data.b && s.data.b.playerId === b.playerId)) {
+      entry.game.setPlayerConnected(b.playerId, false);
     }
-    socket.data.pending = null;
+    if ((b.role === 'screen' || b.role === 'seat') && !socketsIn(b.gameId).some((s) => s.data.b && s.data.b.role === b.role)) {
+      entry.game.setDeviceConnected(b.role, false);
+    }
   }
 
   function bind(socket, entry, b) {
     unbind(socket);
+    clearPending(socket);
     socket.data.b = { gameId: entry.id, ...b };
     socket.join(room(entry.id));
     if (b.role === 'play') { entry.game.setPlayerConnected(b.playerId, true); startRtt(socket); }
@@ -137,6 +147,17 @@ module.exports = function attachRealtime(io, ctx) {
   function kickSocket(socket, message) {
     unbind(socket);
     socket.emit('kicked', { message });
+  }
+
+  // Limiter z blokadą: po przekroczeniu IP jest zablokowane na minutę.
+  function blocked(ip) {
+    const until = blockedUntil.get(ip);
+    return !!until && until > now();
+  }
+  function countFailure(limiter, ip) {
+    if (limiter.take(ip)) return true;
+    blockedUntil.set(ip, now() + WINDOW_MS);
+    return false;
   }
 
   // ---------- RTT do telefonów ----------
@@ -174,17 +195,23 @@ module.exports = function attachRealtime(io, ctx) {
       if (!pending.has(c)) return c;
     }
   }
-  function dropPending(code) {
-    const p = pending.get(code);
-    if (!p) return;
-    pending.delete(code);
-    if (pendingByToken.get(p.tokenHash) === code) pendingByToken.delete(p.tokenHash);
+  // Jeden oczekujący kod na gniazdo – usuwany przy rozłączeniu, sparowaniu i zmianie roli.
+  function clearPending(socket) {
+    const code = socket.data.pendingCode;
+    if (code) {
+      const p = pending.get(code);
+      if (p && p.socketId === socket.id) pending.delete(code);
+    }
+    socket.data.pendingCode = null;
   }
   function sweep() {
     const t = now();
-    for (const [code, p] of pending) if (p.expiresAt <= t) dropPending(code);
+    for (const [code, p] of pending) if (p.expiresAt <= t) pending.delete(code);
     for (const [ip, until] of blockedUntil) if (until <= t) blockedUntil.delete(ip);
-    joinLimiter.sweep();
+    failLimiter.sweep();
+    tokenFailLimiter.sweep();
+    newLimiter.sweep();
+    pairLimiter.sweep();
   }
   const sweepTimer = setInterval(sweep, 60 * 1000);
   sweepTimer.unref();
@@ -206,59 +233,70 @@ module.exports = function attachRealtime(io, ctx) {
         bind(socket, found.entry, { role, tokenHash: hash });
         return { ok: true, token, gameId: found.entry.id };
       }
-      const code = pendingByToken.get(hash);
-      const pend = code ? pending.get(code) : null;
-      if (pend && pend.role === role && pend.expiresAt > now()) return showPairing(socket, pend, token);
-      if (pend) dropPending(code);
     }
+    // To samo gniazdo, ta sama rola – ten sam kod.
+    const mine = socket.data.pendingCode ? pending.get(socket.data.pendingCode) : null;
+    if (mine && mine.role === role && mine.socketId === socket.id && mine.expiresAt > now()) return showPairing(socket, mine);
     // Nowe (albo nieznane) urządzenie – nowy token i kod parowania.
+    // Najpierw limity – odmowa nie kasuje dotychczasowego kodu gniazda.
+    const ownPending = mine && mine.socketId === socket.id ? 1 : 0;
+    if (pending.size - ownPending >= maxPending) return fail('BUSY');
+    if (!pairLimiter.take(ipOf(socket))) return fail('RATE_LIMIT', MESSAGES.RATE_LIMIT_PAIR);
+    unbind(socket);
+    clearPending(socket);
     const t = newToken();
-    const pend = { code: newPairCode(), role, tokenHash: sha256(t), expiresAt: now() + PAIR_TTL_MS };
+    const pend = { code: newPairCode(), role, token: t, tokenHash: sha256(t), socketId: socket.id, expiresAt: now() + PAIR_TTL_MS };
     pending.set(pend.code, pend);
-    pendingByToken.set(pend.tokenHash, pend.code);
-    return showPairing(socket, pend, t);
+    socket.data.pendingCode = pend.code;
+    return showPairing(socket, pend);
   }
 
-  function showPairing(socket, pend, token) {
-    unbind(socket);
-    socket.data.pending = { role: pend.role, tokenHash: pend.tokenHash };
+  function showPairing(socket, pend) {
     socket.emit('state', pairingState(pend.role, pend.code, now()));
-    return { ok: true, token, pairCode: pend.code };
+    return { ok: true, token: pend.token, pairCode: pend.code };
   }
 
   function joinPlay(socket, p) {
     const ip = ipOf(socket);
-    const until = blockedUntil.get(ip);
-    if (until && until > now()) return fail('RATE_LIMIT');
-    // Liczymy tylko nieudane próby – cała klasa może wchodzić zza jednego adresu IP szkoły.
-    const failed = (r) => {
-      if (!joinLimiter.take(ip)) { blockedUntil.set(ip, now() + JOIN_WINDOW_MS); return fail('RATE_LIMIT'); }
-      return r;
-    };
+    if (blocked(ip)) return fail('RATE_LIMIT');
+    const token = validToken(p.token);
+    // Nieudane wznowienia z tokenem (np. stary PIN w telefonie) mają osobny, wysoki limit.
+    const failed = (r) => (countFailure(token ? tokenFailLimiter : failLimiter, ip) ? r : fail('RATE_LIMIT'));
     const pin = typeof p.pin === 'string' || typeof p.pin === 'number' ? String(p.pin).trim() : '';
     if (!/^\d{6}$/.test(pin)) return failed(fail('BAD_PIN'));
     const entry = games.byPin(pin);
     if (!entry) return failed(fail('BAD_PIN'));
     const game = entry.game;
+    const hash = token ? sha256(token) : null;
 
-    const token = validToken(p.token);
+    // Jedno gniazdo = najwyżej jeden uczestnik w grze.
+    const cur = socket.data.b;
+    if (cur && cur.role === 'play' && cur.gameId === entry.id && game.playerById(cur.playerId)) {
+      if (!token || hash === cur.tokenHash) {
+        sendState(socket, entry);
+        return { ok: true, token: cur.token, playerId: cur.playerId, gameId: entry.id };
+      }
+      if (!game.playerByTokenHash(hash)) return fail('ALREADY_JOINED');
+    }
+
     if (token) {
-      const hash = sha256(token);
       const player = game.playerByTokenHash(hash);
       if (player) {
-        bind(socket, entry, { role: 'play', playerId: player.id, tokenHash: hash });
+        bind(socket, entry, { role: 'play', playerId: player.id, tokenHash: hash, token });
         return { ok: true, token, playerId: player.id, gameId: entry.id };
       }
       if (game.isKickedToken(hash)) return failed(fail('BAD_TOKEN', MESSAGES.KICKED));
-      // Token z innej gry – dołączamy jako nowy uczestnik, jeśli jest imię.
+      // Nieznany token bez imienia – nie ma do czego wrócić.
       if (p.name == null || p.name === '') return failed(fail('BAD_TOKEN'));
     }
     if (typeof p.name !== 'string' || p.name.length > 100) return fail('BAD_NAME', 'Imię musi mieć od 1 do 20 znaków.');
-    const t = newToken();
-    const hash = sha256(t);
-    const r = game.addPlayer(p.name, hash);
+    if (!newLimiter.take(`${ip}|${entry.id}`)) return fail('RATE_LIMIT', MESSAGES.RATE_LIMIT_NEW);
+    // Własny token klienta (idempotencja przy słabym zasięgu) albo nowy z serwera.
+    const t = token && OWN_TOKEN_RE.test(token) ? token : newToken();
+    const th = sha256(t);
+    const r = game.addPlayer(p.name, th);
     if (!r.ok) return r;
-    bind(socket, entry, { role: 'play', playerId: r.player.id, tokenHash: hash });
+    bind(socket, entry, { role: 'play', playerId: r.player.id, tokenHash: th, token: t });
     return { ok: true, token: t, playerId: r.player.id, gameId: entry.id };
   }
 
@@ -287,9 +325,9 @@ module.exports = function attachRealtime(io, ctx) {
   function doPair(entry, p) {
     const code = typeof p.code === 'string' ? p.code.toUpperCase().replace(/[\s-]/g, '') : '';
     const pend = /^[A-Z0-9]{6}$/.test(code) ? pending.get(code) : null;
-    if (!pend || pend.expiresAt <= now()) { if (pend) dropPending(code); return fail('BAD_CODE'); }
+    if (!pend || pend.expiresAt <= now()) { if (pend) pending.delete(code); return fail('BAD_CODE'); }
     if (entry.game.phase === 'ENDED') return fail('GAME_ENDED');
-    dropPending(code);
+    pending.delete(code);
     const role = pend.role;
     // Nowe urządzenie tej roli zastępuje stare.
     for (const s of socketsIn(entry.id)) {
@@ -297,9 +335,8 @@ module.exports = function attachRealtime(io, ctx) {
       if (b && b.role === role && b.tokenHash !== pend.tokenHash) kickSocket(s, 'To urządzenie zostało zastąpione innym.');
     }
     entry.game.setDevice(role, pend.tokenHash);
-    for (const s of allSockets().values()) {
-      if (s.data.pending && s.data.pending.tokenHash === pend.tokenHash) bind(s, entry, { role, tokenHash: pend.tokenHash });
-    }
+    const s = allSockets().get(pend.socketId);
+    if (s && s.data.pendingCode === code) bind(s, entry, { role, tokenHash: pend.tokenHash });
     return { ok: true, role };
   }
 
@@ -351,6 +388,7 @@ module.exports = function attachRealtime(io, ctx) {
         return entry.game.playFff(b.playerId, p.answer, receivedAt);
       }
       if (kind === 'vote') return entry.game.playVote(b.playerId, p.letter);
+      if (kind === 'tip') return entry.game.playTip(b.playerId, p.letter);
       return entry.game.playPhone(b.playerId, p.letter, p.confidence);
     };
   }
@@ -394,7 +432,7 @@ module.exports = function attachRealtime(io, ctx) {
   // ---------- Połączenia ----------
   io.on('connection', (socket) => {
     socket.data.b = null;
-    socket.data.pending = null;
+    socket.data.pendingCode = null;
 
     socket.on('join', handler(socket, onJoin));
     socket.on('time:ping', handler(socket, (s, p) => ({ ok: true, t: p && typeof p.t === 'number' ? p.t : null, server: now() })));
@@ -403,9 +441,13 @@ module.exports = function attachRealtime(io, ctx) {
     socket.on('seat:lifeline', handler(socket, onSeat('lifeline')));
     socket.on('play:fff', handler(socket, onPlay('fff')));
     socket.on('play:vote', handler(socket, onPlay('vote')));
+    socket.on('play:tip', handler(socket, onPlay('tip')));
     socket.on('play:phone', handler(socket, onPlay('phone')));
-    socket.on('disconnect', () => { stopRtt(socket); unbind(socket); });
+    socket.on('disconnect', () => { stopRtt(socket); unbind(socket); clearPending(socket); });
   });
 
   games.events.on('shutdown', () => { clearInterval(sweepTimer); });
+
+  // Do testów: liczba oczekujących kodów parowania.
+  return { pendingCount: () => pending.size };
 };

@@ -1,7 +1,8 @@
 'use strict';
 // Symulacja telefonów uczniów: npm run sim -- --url http://localhost:3000 --pin 123456 --players 30 [--duration 600]
 // Telefony dołączają, odpowiadają w eliminacjach z losowym opóźnieniem, głosują przy publiczności
-// i odbierają telefon do przyjaciela. Wypisuje czasy (ack) i błędy.
+// typują odpowiedź (głos sali) i odbierają telefon do przyjaciela. Wypisuje czasy (ack) i błędy.
+const crypto = require('node:crypto');
 const { io } = require('socket.io-client');
 
 function args(argv) {
@@ -26,7 +27,7 @@ const shuffle = (arr) => { const a = arr.slice(); for (let i = a.length - 1; i >
 const t0 = Date.now();
 const ts = () => ((Date.now() - t0) / 1000).toFixed(1).padStart(6) + 's';
 
-const stats = { joins: 0, fff: 0, votes: 0, phone: 0, errors: 0, disconnects: 0, lat: { join: [], fff: [], vote: [], phone: [] }, errorCodes: {} };
+const stats = { joins: 0, fff: 0, votes: 0, tips: 0, phone: 0, errors: 0, disconnects: 0, lat: { join: [], fff: [], vote: [], tip: [], phone: [] }, errorCodes: {} };
 
 function pct(arr, p) {
   if (!arr.length) return '-';
@@ -36,15 +37,16 @@ function pct(arr, p) {
 function summary() {
   const line = (k) => `${k}: n=${stats.lat[k].length} med=${pct(stats.lat[k], 50)} ms p95=${pct(stats.lat[k], 95)} ms max=${pct(stats.lat[k], 100)} ms`;
   console.log(`\n=== Podsumowanie (${ts()}) ===`);
-  console.log(`dołączyło: ${stats.joins}/${opt.players}, odpowiedzi w eliminacjach: ${stats.fff}, głosy: ${stats.votes}, telefony: ${stats.phone}, rozłączenia: ${stats.disconnects}`);
-  for (const k of ['join', 'fff', 'vote', 'phone']) console.log('  ' + line(k));
+  console.log(`dołączyło: ${stats.joins}/${opt.players}, odpowiedzi w eliminacjach: ${stats.fff}, głosy: ${stats.votes}, typy: ${stats.tips}, telefony: ${stats.phone}, rozłączenia: ${stats.disconnects}`);
+  for (const k of ['join', 'fff', 'vote', 'tip', 'phone']) console.log('  ' + line(k));
   console.log(`błędy: ${stats.errors}` + (stats.errors ? ' ' + JSON.stringify(stats.errorCodes) : ''));
 }
 
 function sim(i) {
   const name = `${opt.prefix} ${String(i + 1).padStart(2, '0')}`;
   const socket = io(opt.url, { transports: ['websocket', 'polling'], reconnectionDelayMax: 4000 });
-  const me = { name, token: null, playerId: null, fffKey: null, voteKey: null, phoneKey: null, state: null };
+  // Token generowany przez klienta przed pierwszym join (PROTOKOL 10.4) – powtórzony join trafia w tego samego uczestnika.
+  const me = { name, token: crypto.randomBytes(16).toString('base64url'), joined: false, playerId: null, fffKey: null, voteKey: null, tipKey: null, phoneKey: null, state: null };
 
   function emit(kind, event, payload) {
     const start = Date.now();
@@ -63,9 +65,10 @@ function sim(i) {
   }
 
   async function join() {
-    const r = await emit('join', 'join', { role: 'play', pin: opt.pin, name, token: me.token || undefined });
+    const r = await emit('join', 'join', { role: 'play', pin: opt.pin, name, token: me.token });
     if (r && r.ok) {
-      if (!me.token) stats.joins++;
+      if (!me.joined) stats.joins++;
+      me.joined = true;
       me.token = r.token;
       me.playerId = r.playerId;
     }
@@ -74,7 +77,7 @@ function sim(i) {
   socket.on('connect', () => { setTimeout(join, rand(0, 1500)); });
   socket.on('disconnect', () => { stats.disconnects++; });
   socket.on('rtt:ping', (d, ack) => { if (typeof ack === 'function') ack({ t: d && d.t }); });
-  socket.on('kicked', (m) => { console.log(`${ts()} ${name}: wyrzucony (${m && m.message})`); me.token = null; });
+  socket.on('kicked', (m) => { console.log(`${ts()} ${name}: wyrzucony (${m && m.message})`); me.token = crypto.randomBytes(16).toString('base64url'); me.joined = false; });
 
   socket.on('state', (s) => {
     me.state = s;
@@ -104,6 +107,20 @@ function sim(i) {
         setTimeout(vote, rand(1000, 8000));
         if (Math.random() < 0.2) setTimeout(vote, rand(8000, 12000));
       }
+    }
+    // Typowanie: 70% telefonów typuje po 0,5–6 s, dopóki typowanie jest otwarte.
+    if (r && r.tips && r.tips.open && s.me && !s.me.isHotSeat && !r.tips.myTip) {
+      const key = r.level + ':' + (r.question && r.question.text);
+      if (me.tipKey !== key && Math.random() < 0.7) {
+        me.tipKey = key;
+        const allowed = LETTERS.filter((l) => !(r.question && r.question.removed || []).includes(l));
+        setTimeout(async () => {
+          const cur = me.state && me.state.round && me.state.round.tips;
+          if (!cur || !cur.open) return;
+          const res = await emit('tip', 'play:tip', { letter: allowed[Math.floor(Math.random() * allowed.length)] });
+          if (res && res.ok) stats.tips++;
+        }, rand(500, 6000));
+      } else me.tipKey = key;
     }
     // Telefon do przyjaciela.
     if (r && r.phone && r.phone.status === 'ringing' && s.me && s.me.isFriend) {

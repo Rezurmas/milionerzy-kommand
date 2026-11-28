@@ -35,8 +35,8 @@ function client(url, { rtt = true } = {}) {
   return c;
 }
 
-async function startServer() {
-  const srv = createServer({ dbFile: ':memory:', port: 0, publicUrl: 'http://localhost' });
+async function startServer(overrides = {}) {
+  const srv = createServer({ dbFile: ':memory:', port: 0, publicUrl: 'http://localhost', ...overrides });
   await new Promise((r) => srv.server.listen(0, '127.0.0.1', r));
   const url = `http://127.0.0.1:${srv.server.address().port}`;
   const { db, games } = srv.ctx;
@@ -337,13 +337,164 @@ test('integracja: limit prób dołączenia z IP i odporność na złe dane', asy
     await p.ready();
     assert.equal((await p.emit('join', { role: 'play', pin: g.pin, name: `Uczeń ${i}` })).ok, true);
   }
-  // 10 nieudanych prób na minutę, potem RATE_LIMIT – także dla poprawnego PIN-u
+  // Nieudane wznowienia z tokenem (stary PIN w telefonie) nie liczą się do limitu 40/min
+  const stale = [];
+  for (let i = 0; i < 45; i++) stale.push((await c.emit('join', { role: 'play', pin: '222222', token: 'staryTokenZPoprzedniejLekcji' })).error);
+  assert.deepEqual([...new Set(stale)], ['BAD_PIN']);
+  // 40 nieudanych prób bez tokenu na minutę, potem RATE_LIMIT – także dla poprawnego PIN-u
   const results = [];
-  for (let i = 0; i < 12; i++) results.push((await c.emit('join', { role: 'play', pin: '111111', name: 'Zgadywacz' })).error);
-  assert.deepEqual(results.slice(0, 10), Array(10).fill('BAD_PIN'));
-  assert.equal(results[10], 'RATE_LIMIT');
-  assert.equal(results[11], 'RATE_LIMIT');
+  for (let i = 0; i < 42; i++) results.push((await c.emit('join', { role: 'play', pin: '111111', name: 'Zgadywacz' })).error);
+  assert.deepEqual(results.slice(0, 40), Array(40).fill('BAD_PIN'));
+  assert.equal(results[40], 'RATE_LIMIT');
+  assert.equal(results[41], 'RATE_LIMIT');
   const r = await c.emit('join', { role: 'play', pin: g.pin, name: 'Teraz dobry PIN' });
   assert.equal(r.error, 'RATE_LIMIT');
   assert.equal(typeof r.message, 'string');
+});
+
+test('integracja: najwyżej 60 nowych uczestników na minutę z jednego IP w grze', async (t) => {
+  const { srv, url, games, userId, setId } = await startServer();
+  const clients = [];
+  t.after(async () => { for (const c of clients) c.close(); await srv.close(); });
+  const g = games.create({ ownerId: userId, setId });
+  const acks = [];
+  for (let i = 0; i < 61; i++) {
+    const p = client(url, { rtt: false });
+    clients.push(p);
+    await p.ready();
+    acks.push(await p.emit('join', { role: 'play', pin: g.pin, name: `Uczeń ${i}` }));
+  }
+  assert.equal(acks.filter((a) => a.ok).length, 60);
+  assert.equal(acks[60].error, 'RATE_LIMIT');
+  // wznowienie tokenem nie jest „nowym uczestnikiem”
+  const back = client(url, { rtt: false });
+  clients.push(back);
+  await back.ready();
+  assert.equal((await back.emit('join', { role: 'play', pin: g.pin, token: acks[0].token })).playerId, acks[0].playerId);
+});
+
+test('integracja: własny token klienta (idempotencja), jedno gniazdo = jeden uczestnik, typowanie, nowe akcje', async (t) => {
+  const { srv, url, games, userId, setId, setData } = await startServer();
+  const clients = [];
+  const mk = () => { const c = client(url); clients.push(c); return c; };
+  t.after(async () => { for (const c of clients) c.close(); await srv.close(); });
+  const g = games.create({ ownerId: userId, setId, settings: { revealDelayMs: 50 } });
+  const host = mk();
+  await host.ready();
+  await host.emit('join', { role: 'host', hostToken: g.hostToken });
+
+  const own = 'Abc_def-0123456789xyzQ'; // 22 znaki base64url
+  const s1 = mk();
+  await s1.ready();
+  const j1 = await s1.emit('join', { role: 'play', pin: g.pin, name: 'Kuba', token: own });
+  assert.deepEqual([j1.ok, j1.token], [true, own], 'serwer przyjmuje token klienta');
+  // powtórzony join (np. po timeout ack) – ten sam uczestnik
+  const j2 = await s1.emit('join', { role: 'play', pin: g.pin, name: 'Kuba', token: own });
+  assert.equal(j2.playerId, j1.playerId);
+  const s2 = mk();
+  await s2.ready();
+  assert.equal((await s2.emit('join', { role: 'play', pin: g.pin, name: 'Kuba', token: own })).playerId, j1.playerId, 'inne gniazdo, ten sam token');
+  // to samo gniazdo bez tokenu / z innym imieniem – dalej ten sam uczestnik
+  const j3 = await s1.emit('join', { role: 'play', pin: g.pin, name: 'Klon' });
+  assert.deepEqual([j3.ok, j3.playerId, j3.token], [true, j1.playerId, own]);
+  assert.equal((await s1.emit('join', { role: 'play', pin: g.pin, name: 'Klon', token: 'Inny_token_klienta_0123456' })).error, 'ALREADY_JOINED');
+  await host.waitState((s) => s.players.length === 1);
+  // za krótki token klienta → serwer nadaje własny
+  const s3 = mk();
+  await s3.ready();
+  const j4 = await s3.emit('join', { role: 'play', pin: g.pin, name: 'Ola', token: 'krotki123' });
+  assert.equal(j4.ok, true);
+  assert.notEqual(j4.token, 'krotki123');
+  // filtr imion
+  const s4 = mk();
+  await s4.ready();
+  const bad = await s4.emit('join', { role: 'play', pin: g.pin, name: 'Kurwa Mać' });
+  assert.deepEqual([bad.error, bad.message], ['BAD_NAME', 'Wybierz inne imię.']);
+  const j5 = await s4.emit('join', { role: 'play', pin: g.pin, name: 'Zuzia' });
+  assert.equal(j5.ok, true);
+
+  // Uczestnik bez telefonu, plansza zasad
+  const added = await host.action('addPlayer', { name: 'Jaś' });
+  assert.equal(added.ok, true);
+  assert.equal((await host.action('rules', { on: true })).ok, true);
+  await s3.waitState((s) => s.showRules === true && s.playerCount === 4);
+
+  // Typowanie przez gniazda
+  await host.action('assignPlayer', { playerId: added.playerId });
+  await host.action('startRound');
+  await host.action('showQuestion');
+  assert.equal((await s3.emit('play:tip', { letter: 'A' })).error, 'NOT_ACTIVE');
+  await host.action('showAllAnswers');
+  const text = (await host.waitState((s) => s.phase === 'Q_ANSWERS')).round.question.text;
+  const correct = setData.questions.find((q) => q.text === text).correct;
+  assert.equal((await s1.emit('play:tip', { letter: correct })).ok, true);
+  assert.equal((await s3.emit('play:tip', { letter: 'Z' })).error, 'BAD_LETTER');
+  assert.equal((await s3.emit('play:tip', { letter: correct })).ok, true);
+  assert.equal((await s4.emit('play:tip', { letter: correct === 'A' ? 'B' : 'A' })).ok, true);
+  const tipState = await s1.waitState((s) => s.round.tips && s.round.tips.count === 3);
+  assert.deepEqual([tipState.round.tips.myTip, tipState.round.tips.percent], [correct, null]);
+  await host.action('select', { letter: correct });
+  assert.equal((await s4.emit('play:tip', { letter: correct })).error, 'NOT_ACTIVE');
+  await host.action('lock');
+  const locked = await host.waitState((s) => s.phase === 'Q_LOCKED');
+  assert.equal(locked.round.tips.percent[correct], 67);
+  assert.ok(!JSON.stringify(locked).includes('"correct"'), 'rozkład typów nie zdradza poprawnej');
+  await host.action('reveal');
+  await s1.waitState((s) => s.phase === 'Q_REVEAL' && s.me.tip.points === 10 && s.me.tip.rank === 1 && s.me.tip.of === 2);
+  await host.action('walkAway').then((r) => assert.equal(r.ok, false)); // po odkryciu już nie
+  await host.action('next');
+  await host.action('walkAway');
+  const over = await host.waitState((s) => s.phase === 'GAME_OVER');
+  assert.equal(over.leaderboard.length, 2);
+  assert.equal(over.round.winnings.current, over.round.final.amount);
+
+  // Usunięcie rozłączonych
+  s4.close();
+  await host.waitState((s) => s.players.some((p) => p.name === 'Zuzia' && !p.connected));
+  const rem = await host.action('removeDisconnected');
+  assert.deepEqual(rem, { ok: true, removed: 1 });
+});
+
+test('integracja: kody parowania – jeden na gniazdo, kasowany przy rozłączeniu, limit z IP, BUSY', async (t) => {
+  const { srv, url, games, userId, setId } = await startServer();
+  const clients = [];
+  const mk = () => { const c = client(url, { rtt: false }); clients.push(c); return c; };
+  t.after(async () => { for (const c of clients) c.close(); await srv.close(); });
+  const g = games.create({ ownerId: userId, setId });
+  const host = mk();
+  await host.ready();
+  await host.emit('join', { role: 'host', hostToken: g.hostToken });
+
+  const a = mk();
+  await a.ready();
+  const c1 = await a.emit('join', { role: 'screen' });
+  const c1b = await a.emit('join', { role: 'screen' });
+  assert.equal(c1b.pairCode, c1.pairCode, 'to samo gniazdo – ten sam kod');
+  assert.equal(c1b.token, c1.token);
+  a.close();
+  await sleep(100);
+  assert.equal((await host.action('pair', { code: c1.pairCode })).error, 'BAD_CODE', 'kod kasowany przy rozłączeniu');
+
+  // limit 20 nowych kodów na minutę z IP (zmiana roli na tym samym gnieździe = nowy kod)
+  const b = mk();
+  await b.ready();
+  const codes = [];
+  for (let i = 0; i < 20; i++) codes.push(await b.emit('join', { role: i % 2 ? 'seat' : 'screen' }));
+  assert.equal(codes.filter((x) => x.ok).length, 19, 'z kodem gniazda a – razem 20');
+  assert.equal(codes[19].error, 'RATE_LIMIT');
+  // poprzedni kod tego gniazda nie działa (jeden kod na gniazdo), bieżący tak
+  assert.equal((await host.action('pair', { code: codes[0].pairCode })).error, 'BAD_CODE');
+  assert.equal((await host.action('pair', { code: codes[18].pairCode })).ok, true);
+
+  const busy = await startServer({ pairMaxPending: 2 });
+  t.after(() => busy.srv.close());
+  const out = [];
+  for (let i = 0; i < 3; i++) {
+    const d = client(busy.url, { rtt: false });
+    clients.push(d);
+    await d.ready();
+    out.push(await d.emit('join', { role: 'seat' }));
+  }
+  assert.deepEqual(out.map((x) => x.ok), [true, true, false]);
+  assert.equal(out[2].error, 'BUSY');
 });

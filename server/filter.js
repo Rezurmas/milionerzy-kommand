@@ -2,11 +2,14 @@
 // Stan widziany przez rolę (docs/PROTOKOL.md, rozdz. 5 i 5.1).
 // Zasada: obiekt budowany OD ZERA z listy dozwolonych pól – nic nie jest kopiowane hurtem ze stanu
 // wewnętrznego. `correct`, `fiftyRemove` i `note` pytania nie wychodzą przed Q_REVEAL do nikogo
-// (wyjątek: po rezygnacji w GAME_OVER `result.correct`).
+// (wyjątek: po rezygnacji w GAME_OVER `result.correct`). Rozkład typów sali dopiero od Q_LOCKED.
 const { winningsFor, percentOf, LETTERS, Q_PHASES, ROUND_ACTIVE, ROUND_PHASES, FFF_PHASES } = require('./game');
 
 const ROLES = ['host', 'screen', 'seat', 'play'];
 const RESULT_PHASES = ['Q_REVEAL', 'GAME_OVER', 'WIN'];
+const TIPS_PERCENT_PHASES = ['Q_LOCKED', 'Q_REVEAL', 'GAME_OVER', 'WIN'];
+const LEADERBOARD_PHASES = ['LOBBY', 'INTRO_PLAYER', 'GAME_OVER', 'WIN', 'ENDED'];
+const LEADERBOARD_SIZE = 10;
 
 const bool = (v) => v === true;
 const strOrNull = (v) => (typeof v === 'string' ? v : null);
@@ -18,10 +21,13 @@ function pickSettings(st) {
     currency: String(st.currency),
     lifelines: st.lifelines.slice(),
     fffSeconds: st.fffSeconds,
+    fffSingleSeconds: st.fffSingleSeconds,
+    fffRevealMs: st.fffRevealMs,
     audienceSeconds: st.audienceSeconds,
     phoneSeconds: st.phoneSeconds,
     audienceLive: bool(st.audienceLive),
     revealDelayMs: st.revealDelayMs,
+    suspenseByLevel: bool(st.suspenseByLevel),
     sounds: bool(st.sounds),
   };
 }
@@ -56,6 +62,8 @@ function buildFff(s, role, playerId) {
     results: null,
     winnerId: null,
     tie: false,
+    tieCandidates: [],
+    revealAt: null,
   };
   if (s.phase === 'FFF_QUESTION') out.deadline = numOrNull(s.fff.deadline);
   if (role === 'play') {
@@ -65,9 +73,11 @@ function buildFff(s, role, playerId) {
   // Poprawna odpowiedź i wyniki dopiero po zamknięciu eliminacji.
   if (s.fff.closed && s.phase !== 'FFF_QUESTION') {
     out.correct = q.type === 'single' ? q.correct : q.order.slice();
-    out.results = (s.fff.results || []).map((r) => ({ playerId: r.playerId, name: r.name, timeMs: r.timeMs, ok: bool(r.ok) }));
+    out.results = (s.fff.results || []).map((r) => ({ playerId: r.playerId, name: r.name, timeMs: r.timeMs, ok: bool(r.ok), connected: r.connected !== false }));
     out.winnerId = strOrNull(s.fff.winnerId);
     out.tie = bool(s.fff.tie);
+    out.tieCandidates = out.tie && Array.isArray(s.fff.tieCandidates) ? s.fff.tieCandidates.filter((x) => typeof x === 'string') : [];
+    out.revealAt = numOrNull(s.fff.revealAt);
   }
   return out;
 }
@@ -143,11 +153,46 @@ function buildPhone(s, r, role, playerId) {
   };
 }
 
+// Typy sali: liczba zawsze, rozkład dopiero od blokady (to nie jest poprawna odpowiedź).
+function buildTips(s, r, role, playerId) {
+  const t = r.tips;
+  if (!t) return null;
+  const votes = t.votes || {};
+  let count = 0;
+  let eligible = 0;
+  for (const p of s.players) {
+    if (p.id === r.playerId || p.noDevice) continue;
+    if (votes[p.id]) count++;
+    if (votes[p.id] || p.connected) eligible++;
+  }
+  const alive = {};
+  for (const p of s.players) if (votes[p.id]) alive[p.id] = votes[p.id];
+  const out = {
+    open: bool(t.open) && Q_PHASES.includes(s.phase),
+    count,
+    eligible,
+    percent: TIPS_PERCENT_PHASES.includes(s.phase) && count > 0 ? percentOf(alive) : null,
+  };
+  if (role === 'play') out.myTip = playerId ? letterOrNull(votes[playerId]) : null;
+  return out;
+}
+
+// Ranking typerów: gracze z punktami, po punktach, potem trafieniach (potem kolejność dołączenia).
+function tipRanking(s) {
+  return s.players
+    .map((p, i) => ({ p, i, t: p.tip || { points: 0, hits: 0, streak: 0, bestStreak: 0 } }))
+    .filter((x) => x.t.points > 0)
+    .sort((a, b) => b.t.points - a.t.points || b.t.hits - a.t.hits || a.i - b.i);
+}
+
 function buildRound(s, role, playerId) {
   const r = s.round;
   if (!r || !ROUND_PHASES.includes(s.phase)) return null;
   const player = s.players.find((p) => p.id === r.playerId);
   const revealedOk = s.phase === 'Q_REVEAL' && r.result && r.result.ok === true;
+  const winnings = winningsFor(s.ladder, Math.min(r.level, s.ladder.length), !!revealedOk);
+  // Po zakończeniu rundy „Masz” = to, co gracz zabiera.
+  if (r.final && (s.phase === 'GAME_OVER' || s.phase === 'WIN')) winnings.current = r.final.amount;
   const out = {
     player: { id: r.playerId, name: player ? player.name : String(r.playerName || '') },
     level: r.level,
@@ -160,10 +205,12 @@ function buildRound(s, role, playerId) {
     },
     audience: Q_PHASES.includes(s.phase) || s.phase === 'GAME_OVER' || s.phase === 'WIN' ? buildAudience(s, r, role, playerId) : null,
     phone: Q_PHASES.includes(s.phase) || s.phase === 'GAME_OVER' || s.phase === 'WIN' ? buildPhone(s, r, role, playerId) : null,
-    winnings: winningsFor(s.ladder, Math.min(r.level, s.ladder.length), !!revealedOk),
+    tips: Q_PHASES.includes(s.phase) || s.phase === 'GAME_OVER' || s.phase === 'WIN' ? buildTips(s, r, role, playerId) : null,
+    winnings,
     final: r.final ? { amount: r.final.amount, reason: String(r.final.reason) } : null,
   };
   if (role === 'host' || role === 'seat') out.request = ROUND_ACTIVE.includes(s.phase) ? strOrNull(r.request) : null;
+  if (role === 'host') out.questionRepeated = bool(r.questionRepeated) && !!out.question;
   return out;
 }
 
@@ -177,6 +224,8 @@ function filterState(s, { role, playerId = null, now = Date.now() } = {}) {
     serverNow: now,
     phase: s.phase,
     revealing: bool(s.revealing),
+    revealAt: s.revealing ? numOrNull(s.revealAt) : null,
+    showRules: bool(s.showRules),
     game: buildGame(s, role),
   };
   if (role === 'host') {
@@ -184,9 +233,9 @@ function filterState(s, { role, playerId = null, now = Date.now() } = {}) {
       screen: !!(s.devices.screen && s.devices.screen.connected),
       seat: !!(s.devices.seat && s.devices.seat.connected),
     };
-    out.players = s.players.map((p) => ({ id: p.id, name: p.name, connected: bool(p.connected), played: bool(p.played) }));
+    out.players = s.players.map((p) => ({ id: p.id, name: p.name, connected: bool(p.connected), played: bool(p.played), noDevice: bool(p.noDevice) }));
   } else if (role === 'screen' && ['LOBBY', 'FFF_QUESTION', 'FFF_RESULTS'].includes(s.phase)) {
-    out.players = s.players.map((p) => ({ id: p.id, name: p.name, connected: bool(p.connected) }));
+    out.players = s.players.map((p) => ({ id: p.id, name: p.name, connected: bool(p.connected), noDevice: bool(p.noDevice) }));
   }
   out.playerCount = s.players.length;
   if (role === 'play') {
@@ -198,6 +247,7 @@ function filterState(s, { role, playerId = null, now = Date.now() } = {}) {
       isHotSeat: !!(r && r.playerId === me.id && ROUND_PHASES.includes(s.phase)),
       isFriend: !!(r && r.phone && r.phone.friendId === me.id && Q_PHASES.includes(s.phase)),
       played: bool(me.played),
+      tip: myTipStats(s, me),
     } : null;
   }
   if (s.phase === 'ENDED') {
@@ -208,7 +258,18 @@ function filterState(s, { role, playerId = null, now = Date.now() } = {}) {
     out.round = buildRound(s, role, playerId);
   }
   out.history = s.history.map((h) => ({ name: String(h.name), amount: h.amount, reason: String(h.reason) }));
+  out.leaderboard = (role === 'host' || role === 'screen') && LEADERBOARD_PHASES.includes(s.phase)
+    ? tipRanking(s).slice(0, LEADERBOARD_SIZE).map(({ p, t }) => ({ id: p.id, name: p.name, points: t.points, hits: t.hits, bestStreak: t.bestStreak }))
+    : null;
   return out;
+}
+
+// Wynik typowania gracza: rank 1-based wśród graczy z punktami (null przy 0 pkt), of = ilu ma punkty.
+function myTipStats(s, me) {
+  const t = me.tip || { points: 0, hits: 0, streak: 0, bestStreak: 0 };
+  const ranking = tipRanking(s);
+  const idx = ranking.findIndex((x) => x.p.id === me.id);
+  return { points: t.points, hits: t.hits, streak: t.streak, bestStreak: t.bestStreak, rank: idx >= 0 ? idx + 1 : null, of: ranking.length };
 }
 
 // Stan dla niesparowanego projektora / tabletu.

@@ -350,3 +350,15 @@ Adresy stron: `/play`, `/screen`, `/seat`, `/host?t=…`, `/admin`. `/` przekier
 - `Milion.now()` liczony na `performance.now()` (zegar monotoniczny) – skok zegara urządzenia nie psuje liczników.
 - `onStatus` dostaje też `'weak'` (dwa nieudane `time:ping` z rzędu) i reaguje na zdarzenia przeglądarki `online`/`offline`.
 - Dla `play` klient generuje token przed pierwszym `join` (10.4).
+
+### 10.6 Doprecyzowania po implementacji (E7)
+- Spóźnione odpowiedzi w eliminacjach: przyjęcie gdy `odbiór − min(rtt surowe, 1500)/2 ≤ deadline`; w rankingu RTT nadal ograniczone do 600 ms.
+- Nieudane próby dołączenia z tokenem: osobny limit 200/min z IP (żeby nie dało się zgadywać PIN-u z dowolnym tokenem). Przekroczenie limitu = blokada IP na 60 s.
+- Nowe kody: `ALREADY_JOINED`, `NO_TIE` (`drawTie` bez remisu), `TOO_LATE` („Odpowiedź dotarła po czasie.”), `play:tip` → `NOT_ACTIVE` (typowanie zamknięte) / `NOT_ALLOWED` (fotel, bez telefonu). Limity nowych uczestników i kodów parowania → `RATE_LIMIT`.
+- `round.tips` istnieje od `Q_READY` do `GAME_OVER`/`WIN` (`open: false` przed pokazaniem 4 odpowiedzi); `eligible` jak w głosowaniu.
+- Ranking: seria przerywana tylko błędnym typem (brak typu jej nie przerywa); `me.tip.of` = liczba graczy z punktami; `leaderboard` tylko gracze z punktami, `null` dla seat/play.
+- Po `drawTie`: `tie: false`, `tieCandidates: []` (kandydaci w `fx tieDraw`). `fff.revealAt` i `tieCandidates` widoczne też w `INTRO_PLAYER`.
+- `revealAt` na wierzchu stanu = `null` poza suspensem. `players[i].noDevice` dostają host i screen.
+- GAME_OVER/WIN: zmienia się tylko `winnings.current` (= `final.amount`).
+- `addPlayer` działa też przy zablokowanym dołączaniu; `removeDisconnected` nie unieważnia tokenów.
+- Stan gry w bazie ma wersję 2 (migracja z v1).
