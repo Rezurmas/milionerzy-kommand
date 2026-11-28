@@ -1,0 +1,227 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>Droga do Miliona – projektor</title>
+  <link rel="icon" href="/assets/logo">
+  <link rel="stylesheet" href="/shared/style.css">
+  <link rel="stylesheet" href="/screen/screen.css">
+</head>
+<body>
+  <div id="viewport">
+    <main id="stage" data-testid="scene" data-phase="PAIRING">
+
+      <!-- ===== PAIRING ===== -->
+      <section class="layer on" id="L-pairing" aria-label="Parowanie projektora">
+        <img class="logo logo--big" src="/assets/logo" alt="Droga do Miliona">
+        <div class="pair-label">Kod projektora</div>
+        <div class="pair-code" id="pairCode" data-testid="pair-code"></div>
+        <p class="pair-hint">Wpisz ten kod w panelu prowadzącego</p>
+        <p class="pair-status" id="pairStatus">Łączenie z serwerem…</p>
+      </section>
+
+      <!-- ===== LOBBY ===== -->
+      <section class="layer" id="L-lobby" aria-label="Lobby">
+        <img class="logo logo--lobby" src="/assets/logo" alt="Droga do Miliona">
+        <div class="lobby-grid">
+          <div class="qr-card"><img id="qrImg" alt="Kod QR do dołączenia"></div>
+          <div class="lobby-info">
+            <div class="lbl">Wejdź na stronę</div>
+            <div class="join-url" id="joinUrl"></div>
+            <div class="lbl">PIN gry</div>
+            <div class="pin" id="pinBoxes"></div>
+            <div class="lobby-count">
+              <span class="lbl">Uczestnicy</span>
+              <span class="count-num" id="lobbyCount">0</span>
+              <span class="lock-badge hidden" id="lockBadge">Dołączanie zablokowane</span>
+            </div>
+          </div>
+        </div>
+        <div class="lobby-bottom">
+          <div class="names" id="names"></div>
+          <div class="board hidden" id="lobbyBoard">
+            <div class="board-title">Dotychczasowe wyniki</div>
+            <ol class="board-list" id="lobbyBoardList"></ol>
+          </div>
+          <div class="board hidden" id="lobbyLb">
+            <div class="board-title">Najlepsi typerzy</div>
+            <ol class="board-list" id="lobbyLbList"></ol>
+          </div>
+        </div>
+      </section>
+
+      <!-- ===== FFF_QUESTION ===== -->
+      <section class="layer" id="L-fff" aria-label="Eliminacje">
+        <div class="fff-head">
+          <div>
+            <div class="title-gold">Eliminacje</div>
+            <div class="fff-sub" id="fffSub"></div>
+          </div>
+          <div class="fff-meter">
+            <div class="fff-answered"><span class="lbl">Odpowiedziało</span><span class="fff-count"><b id="fffCount">0</b> z <span id="fffElig">0</span></span></div>
+            <div class="meter"><div class="meter-fill" id="fffMeter"></div></div>
+          </div>
+          <div class="clock clock--big" id="fffClock">
+            <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="clock-bg" cx="60" cy="60" r="52"/><circle class="clock-ring" cx="60" cy="60" r="52" pathLength="100"/></svg>
+            <span class="clock-num">0</span>
+          </div>
+        </div>
+        <div class="qa qa--fff">
+          <div class="rail-row q-row"><div class="lz q-box"><div class="lz-in"><span class="q-text" id="fffText"></span></div></div></div>
+          <div class="answers" id="fffAnswers"></div>
+        </div>
+      </section>
+
+      <!-- ===== FFF_RESULTS ===== -->
+      <section class="layer" id="L-fffres" aria-label="Wyniki eliminacji">
+        <div class="title-gold title-center">Eliminacje – wyniki</div>
+        <div class="fr-grid">
+          <div class="fr-order">
+            <div class="lbl" id="frOrderLbl">Poprawna kolejność</div>
+            <div class="fr-slots" id="frSlots"></div>
+          </div>
+          <div class="fr-results">
+            <div class="fr-table" id="frTable"></div>
+            <div class="fr-more" id="frMore"></div>
+          </div>
+        </div>
+        <div class="fr-banner" id="frBanner"></div>
+      </section>
+
+      <!-- ===== GRA (INTRO_PLAYER … WIN) ===== -->
+      <section class="layer" id="L-game" aria-label="Pytanie">
+        <div class="g-main">
+          <div class="g-head">
+            <div class="g-player"><span class="lbl">Na gorącym fotelu</span><span class="g-player-name" id="gPlayer"></span><span class="g-tips hidden" id="gTips"></span></div>
+            <div class="lz lz--gold g-plate" id="gPlate"><div class="lz-in"><span class="g-plate-lbl" id="gPlateLbl"></span><span class="g-plate-amt" id="gPlateAmt"></span></div></div>
+          </div>
+
+          <!-- karty na środku: przedstawienie gracza, plansza pytania, koniec gry -->
+          <div class="g-card intro-card" id="introCard">
+            <div class="lbl lbl--xl">Gracz</div>
+            <div class="intro-name" id="introName"></div>
+            <div class="intro-sub">siada na gorącym fotelu</div>
+            <div class="board lb-board lb-intro" id="introLb">
+              <div class="board-title">Najlepsi typerzy</div>
+              <ol class="board-list" id="introLbList"></ol>
+            </div>
+          </div>
+          <div class="g-card ready-card" id="readyCard">
+            <div class="ready-no" id="readyNo"></div>
+            <div class="ready-amt" id="readyAmt"></div>
+            <div class="ready-safe" id="readySafe">★ kwota gwarantowana</div>
+            <div class="ready-note" id="readyNote"></div>
+          </div>
+          <div class="g-card final-card" id="finalCard">
+            <div class="final-main">
+              <div class="final-name" id="finalName"></div>
+              <div class="final-wins" id="finalWins">wygrywa</div>
+              <div class="final-amt" id="finalAmt"></div>
+              <div class="final-reason" id="finalReason"></div>
+            </div>
+            <div class="board lb-board hidden" id="finalLb">
+              <div class="board-title">Najlepsi typerzy</div>
+              <ol class="board-list" id="finalLbList"></ol>
+            </div>
+          </div>
+          <div class="safe-banner" id="safeBanner"><div class="safe-lbl">★ Kwota gwarantowana ★</div><div class="safe-amt" id="safeAmt"></div><div class="safe-sub">tych pieniędzy już nie stracisz</div></div>
+
+          <!-- logo w tle pustego pola nad pytaniem (nakładki kół pojawiają się nad nim) -->
+          <div class="g-logo" id="gLogo" aria-hidden="true"><img src="/assets/logo" alt=""></div>
+
+          <!-- nakładki kół i obrazek pytania -->
+          <div class="g-over" id="gOver">
+            <div class="q-image hidden" id="qImageBox"><img id="qImage" alt=""></div>
+            <div class="ov ov-aud frame-box" id="ovAud">
+              <div class="ov-head"><span class="ov-title">Pytanie do publiczności</span><span class="ov-clock" id="audClock"></span></div>
+              <div class="aud-bars" id="audBars"></div>
+              <div class="ov-foot" id="audFoot"></div>
+            </div>
+            <div class="ov ov-tips frame-box" id="ovTips">
+              <div class="ov-head"><span class="ov-title">Głos sali</span><span class="ov-sub" id="tipsSub"></span></div>
+              <div class="aud-bars tip-bars" id="tipBars"></div>
+            </div>
+            <div class="ov ov-phone frame-box" id="ovPhone">
+              <div class="ov-head"><span class="ov-title">Telefon do przyjaciela</span></div>
+              <div class="phone-body">
+                <div class="clock clock--phone" id="phoneClock">
+                  <svg viewBox="0 0 120 120" aria-hidden="true"><circle class="clock-bg" cx="60" cy="60" r="52"/><circle class="clock-ring" cx="60" cy="60" r="52" pathLength="100"/></svg>
+                  <span class="clock-num">30</span>
+                </div>
+                <div class="phone-info">
+                  <div class="phone-friend" id="phoneFriend"></div>
+                  <div class="phone-answer" id="phoneAnswer"></div>
+                  <div class="meter meter--conf hidden" id="phoneConfBar"><div class="meter-fill" id="phoneConfFill"></div></div>
+                </div>
+              </div>
+            </div>
+          </div>
+
+          <div class="qa qa--game" id="gQa">
+            <div class="rail-row q-row"><div class="lz q-box" id="gQBox"><div class="lz-in"><span class="q-text" id="gQText"></span></div></div></div>
+            <div class="answers" id="gAnswers"></div>
+          </div>
+        </div>
+
+        <aside class="g-side" id="gSide">
+          <div class="lifelines g-lifelines" id="gLifelines">
+            <div class="lifeline lz" data-ll="fifty" title="50:50"><div class="lz-in"><span class="ll-fifty">50:50</span></div></div>
+            <div class="lifeline lz" data-ll="audience" title="Pytanie do publiczności"><div class="lz-in">
+              <svg viewBox="0 0 48 32" aria-hidden="true" fill="currentColor"><circle cx="12" cy="9" r="5"/><circle cx="36" cy="9" r="5"/><path d="M2 30c0-7 4.5-11 10-11s10 4 10 11z"/><path d="M26 30c0-7 4.5-11 10-11s10 4 10 11z"/><circle cx="24" cy="7" r="6"/><path d="M12 31c0-8 5.4-13 12-13s12 5 12 13z"/></svg>
+            </div></div>
+            <div class="lifeline lz" data-ll="phone" title="Telefon do przyjaciela"><div class="lz-in">
+              <svg viewBox="0 0 32 32" aria-hidden="true" fill="currentColor"><path d="M8.6 3.2c.9-.5 2-.2 2.6.6l3 4.4c.5.8.4 1.9-.3 2.6l-2 1.8c1.3 2.8 3.4 5 6.2 6.4l1.9-2c.7-.7 1.8-.8 2.6-.3l4.4 3c.8.6 1.1 1.7.6 2.6l-1.4 2.6c-.7 1.3-2.2 2-3.7 1.7C12.9 25.1 6.9 19.1 5.4 9.4c-.2-1.5.4-3 1.7-3.7z"/></svg>
+            </div></div>
+          </div>
+          <div class="ladder g-ladder" id="gLadder"><div class="ladder-marker" id="gMarker"></div></div>
+        </aside>
+      </section>
+
+      <!-- ===== ENDED ===== -->
+      <section class="layer" id="L-ended" aria-label="Koniec gry">
+        <img class="logo logo--lobby" src="/assets/logo" alt="Droga do Miliona">
+        <div class="ended-title">Dziękujemy za grę!</div>
+        <div class="ended-grid">
+          <div class="board board--ended hidden" id="endBoard">
+            <div class="board-title">Gracze na fotelu</div>
+            <ol class="board-list" id="endBoardList"></ol>
+          </div>
+          <div class="board board--ended hidden" id="endPodium">
+            <div class="board-title">Najlepsi typerzy</div>
+            <div class="podium" id="podium"></div>
+            <ol class="board-list lb-rest" id="endLbRest"></ol>
+          </div>
+        </div>
+      </section>
+
+      <div class="rules" id="rules" aria-label="Zasady gry">
+        <div class="rules-box frame-box">
+          <div class="title-gold title-center">Zasady gry</div>
+          <ol class="rules-list">
+            <li><b>Dołącz:</b> zeskanuj kod QR albo wejdź na <span class="r-hl" id="rJoin"></span> i wpisz PIN <span class="r-hl" id="rPin"></span>.</li>
+            <li><b>Eliminacje:</b> najszybsza w pełni poprawna odpowiedź na telefonie daje miejsce na gorącym fotelu.</li>
+            <li><b>Drabinka:</b> <span id="rLadder"></span> <span id="rSafe"></span></li>
+            <li><b>Koła ratunkowe:</b> <span id="rLifelines"></span></li>
+            <li><b>Publiczność typuje:</b> zanim gracz zaznaczy odpowiedź, obstaw ją na telefonie. Trafienie = 10 pkt × numer pytania. Najlepsi typerzy trafiają na ekran.</li>
+          </ol>
+        </div>
+      </div>
+      <canvas id="confetti" width="1920" height="1080" aria-hidden="true"></canvas>
+      <div class="kicked hidden" id="kicked"><div class="kicked-box"><div class="kicked-title">Projektor odłączony</div><div class="kicked-msg" id="kickedMsg"></div></div></div>
+      <button type="button" class="start-show" id="startShow" data-testid="start-show">
+        <svg viewBox="0 0 24 24" aria-hidden="true" fill="none" stroke="currentColor" stroke-width="2.2" stroke-linecap="round"><path d="M4 9V4h5M20 9V4h-5M4 15v5h5M20 15v5h-5"/></svg>
+        <span>Pełny ekran i dźwięk</span>
+      </button>
+      <div class="conn-badge hidden" id="connBadge" role="status">Brak połączenia – łączę ponownie…</div>
+      <div class="weak-badge hidden" id="weakBadge" role="status">słabe połączenie</div>
+    </main>
+  </div>
+
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/shared/client.js"></script>
+  <script src="/shared/sfx.js"></script>
+  <script src="/screen/screen.js"></script>
+</body>
+</html>

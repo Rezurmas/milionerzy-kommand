@@ -1,0 +1,216 @@
+<!doctype html>
+<html lang="pl">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1, viewport-fit=cover">
+  <meta name="robots" content="noindex, nofollow">
+  <meta name="color-scheme" content="dark">
+  <meta name="theme-color" content="#050824">
+  <meta name="format-detection" content="telephone=no">
+  <title>Droga do Miliona</title>
+  <link rel="icon" href="/assets/logo">
+  <link rel="stylesheet" href="/shared/style.css">
+  <link rel="stylesheet" href="/play/play.css">
+</head>
+<body>
+  <div class="conn-badge p-conn hidden" id="conn" role="status" aria-live="polite">Brak połączenia – łączę ponownie…</div>
+
+  <main class="scene" id="scene" data-testid="scene" data-phase="JOIN">
+
+    <!-- Dołączenie -->
+    <section class="view view--scroll" id="v-join" aria-labelledby="join-title">
+      <div class="p-logo"><img src="/assets/logo" alt="Droga do Miliona"></div>
+      <h1 class="p-h1" id="join-title">Dołącz do gry</h1>
+      <form class="p-form" id="join-form" novalidate autocomplete="off">
+        <label class="p-field">
+          <span class="label">PIN gry</span>
+          <input id="pin" data-testid="pin-input" type="text" inputmode="numeric" pattern="[0-9]*" maxlength="6" autocomplete="off" enterkeyhint="next" placeholder="6 cyfr z ekranu" aria-describedby="join-err">
+        </label>
+        <label class="p-field">
+          <span class="label">Twoje imię</span>
+          <input id="name" data-testid="name-input" type="text" maxlength="20" autocomplete="off" autocapitalize="words" spellcheck="false" enterkeyhint="go" placeholder="np. Ola K." aria-describedby="join-err">
+        </label>
+        <p class="p-err" id="join-err" role="alert"></p>
+        <button class="p-btn p-btn--primary" id="join-btn" data-testid="join-btn" type="submit">Dołącz</button>
+      </form>
+      <p class="p-note">PIN i kod QR są na ekranie w sali.</p>
+    </section>
+
+    <!-- Łączenie / wczytywanie -->
+    <section class="view view--center hidden" id="v-load">
+      <div class="p-logo p-logo--shine"><img src="/assets/logo" alt="Droga do Miliona"></div>
+      <p class="p-big-text" id="load-text">Łączę z grą…</p>
+    </section>
+
+    <!-- Lobby -->
+    <section class="view view--scroll hidden" id="v-wait">
+      <div class="p-logo p-logo--shine"><img src="/assets/logo" alt="Droga do Miliona"></div>
+      <h1 class="p-h1">Jesteś w grze, <span class="p-gold" id="wait-name"></span>!</h1>
+      <p class="p-count"><span class="label">Uczestników</span> <b id="wait-count">0</b></p>
+      <p class="p-look"><span class="p-eye" aria-hidden="true"></span>Patrz na ekran</p>
+      <p class="p-tipstat" id="wait-tips"></p>
+      <div class="p-card p-hint" aria-live="polite">
+        <span class="label">Jak się gra</span>
+        <p id="hint-text"></p>
+      </div>
+    </section>
+
+    <!-- Eliminacje -->
+    <section class="view view--fit hidden" id="v-fff">
+      <header class="p-top">
+        <span class="label">Eliminacje</span>
+        <span class="p-timer" id="fff-timer" aria-label="Pozostały czas"></span>
+      </header>
+      <div class="p-bar"><i id="fff-bar"></i></div>
+      <div class="lz lz--auto p-q"><div class="lz-in"><p class="p-q-text" id="fff-text"></p></div></div>
+      <p class="p-instr" id="fff-instr"></p>
+      <div class="p-slots" id="fff-slots" aria-label="Twoja kolejność">
+        <button type="button" class="p-slot" data-slot="0"><i>1</i><b></b></button>
+        <button type="button" class="p-slot" data-slot="1"><i>2</i><b></b></button>
+        <button type="button" class="p-slot" data-slot="2"><i>3</i><b></b></button>
+        <button type="button" class="p-slot" data-slot="3"><i>4</i><b></b></button>
+      </div>
+      <div class="p-answers" id="fff-answers">
+        <div class="rail-row"><button type="button" class="lz lz--auto lz--sm p-ans" data-testid="fff-A" data-letter="A"><span class="lz-in"><span class="lz-letter">A:</span><span class="lz-text"></span><span class="p-badge"></span></span></button></div>
+        <div class="rail-row"><button type="button" class="lz lz--auto lz--sm p-ans" data-testid="fff-B" data-letter="B"><span class="lz-in"><span class="lz-letter">B:</span><span class="lz-text"></span><span class="p-badge"></span></span></button></div>
+        <div class="rail-row"><button type="button" class="lz lz--auto lz--sm p-ans" data-testid="fff-C" data-letter="C"><span class="lz-in"><span class="lz-letter">C:</span><span class="lz-text"></span><span class="p-badge"></span></span></button></div>
+        <div class="rail-row"><button type="button" class="lz lz--auto lz--sm p-ans" data-testid="fff-D" data-letter="D"><span class="lz-in"><span class="lz-letter">D:</span><span class="lz-text"></span><span class="p-badge"></span></span></button></div>
+      </div>
+      <div class="p-grow"></div>
+      <p class="p-status" id="fff-status" role="status"></p>
+      <div class="p-actions" id="fff-actions">
+        <button type="button" class="p-btn" id="fff-clear">Wyczyść</button>
+        <button type="button" class="p-btn p-btn--primary" id="fff-send" data-testid="fff-send">Wyślij</button>
+      </div>
+    </section>
+
+    <!-- Wyniki eliminacji -->
+    <section class="view view--fit hidden" id="v-fffres">
+      <header class="p-top"><span class="label">Wyniki eliminacji</span></header>
+      <div class="p-verdict" id="res-verdict"><span class="p-verdict-ico" aria-hidden="true"></span><span id="res-verdict-text"></span></div>
+      <p class="p-res-me" id="res-me"></p>
+      <div class="p-card">
+        <span class="label">Poprawna odpowiedź</span>
+        <ol class="p-order" id="res-correct"></ol>
+      </div>
+      <div class="p-card">
+        <span class="label" id="res-win-label">Najszybsi</span>
+        <ol class="p-top5" id="res-top"></ol>
+      </div>
+      <p class="p-note" id="res-note"></p>
+    </section>
+
+    <!-- Duży komunikat: zwycięzca, fotel, czekanie, oglądanie -->
+    <section class="view view--center hidden" id="v-big">
+      <div class="p-big-ico" id="big-ico" aria-hidden="true"></div>
+      <p class="label" id="big-kicker"></p>
+      <h1 class="p-big-title" id="big-title"></h1>
+      <p class="p-big-text" id="big-text"></p>
+      <p class="p-big-sub" id="big-sub" role="status"></p>
+      <p class="p-tipstat" id="big-tips"></p>
+    </section>
+
+    <!-- Publiczność: pytanie + typowanie -->
+    <section class="view view--fit hidden" id="v-q">
+      <header class="p-top">
+        <span class="p-lvl"><span class="label" id="q-level"></span> <b class="money" id="q-amount"></b></span>
+        <span class="p-player" id="q-player"></span>
+      </header>
+      <p class="p-banner hidden" id="q-banner" role="status"></p>
+      <div class="lz lz--auto p-q"><div class="lz-in"><p class="p-q-text" id="q-text"></p></div></div>
+      <div class="p-chartbox hidden" id="q-aud"><span class="label">Pytanie do publiczności</span><div class="p-chart" id="q-chart" role="img"></div></div>
+      <div class="p-chartbox p-chartbox--sala hidden" id="q-sala"><span class="label">Głos sali – typy widzów</span><div class="p-chart p-chart--sm" id="q-sala-chart" role="img"></div></div>
+      <div class="p-answers" id="q-answers">
+        <div class="rail-row"><button type="button" class="lz lz--auto lz--sm lz--mark p-ans" data-testid="tip-A" data-letter="A"><span class="lz-in"><span class="lz-letter">A:</span><span class="lz-text"></span><span class="p-tag">Twój typ</span></span></button></div>
+        <div class="rail-row"><button type="button" class="lz lz--auto lz--sm lz--mark p-ans" data-testid="tip-B" data-letter="B"><span class="lz-in"><span class="lz-letter">B:</span><span class="lz-text"></span><span class="p-tag">Twój typ</span></span></button></div>
+        <div class="rail-row"><button type="button" class="lz lz--auto lz--sm lz--mark p-ans" data-testid="tip-C" data-letter="C"><span class="lz-in"><span class="lz-letter">C:</span><span class="lz-text"></span><span class="p-tag">Twój typ</span></span></button></div>
+        <div class="rail-row"><button type="button" class="lz lz--auto lz--sm lz--mark p-ans" data-testid="tip-D" data-letter="D"><span class="lz-in"><span class="lz-letter">D:</span><span class="lz-text"></span><span class="p-tag">Twój typ</span></span></button></div>
+      </div>
+      <div class="p-grow"></div>
+      <div class="p-tipbox" id="q-tipbox" role="status">
+        <p class="p-tip-main" id="q-tip-main"></p>
+        <p class="p-tipstat" id="q-tips"></p>
+      </div>
+    </section>
+
+    <!-- Głosowanie publiczności -->
+    <section class="view view--fit p-vote hidden" id="v-vote">
+      <header class="p-vote-top">
+        <h1 class="p-vote-title">Głosuj!</h1>
+        <span class="p-timer p-timer--big" id="vote-timer"></span>
+      </header>
+      <div class="p-bar p-bar--gold"><i id="vote-bar"></i></div>
+      <p class="p-vote-sub">Pytanie do publiczności – pomóż graczowi!</p>
+      <div class="lz lz--auto p-q"><div class="lz-in"><p class="p-q-text" id="vote-text"></p></div></div>
+      <div class="p-answers" id="vote-answers">
+        <button type="button" class="lz lz--auto lz--sm p-ans" data-testid="vote-A" data-letter="A"><span class="lz-in"><span class="lz-letter">A:</span><span class="lz-text"></span></span></button>
+        <button type="button" class="lz lz--auto lz--sm p-ans" data-testid="vote-B" data-letter="B"><span class="lz-in"><span class="lz-letter">B:</span><span class="lz-text"></span></span></button>
+        <button type="button" class="lz lz--auto lz--sm p-ans" data-testid="vote-C" data-letter="C"><span class="lz-in"><span class="lz-letter">C:</span><span class="lz-text"></span></span></button>
+        <button type="button" class="lz lz--auto lz--sm p-ans" data-testid="vote-D" data-letter="D"><span class="lz-in"><span class="lz-letter">D:</span><span class="lz-text"></span></span></button>
+      </div>
+      <div class="p-grow"></div>
+      <p class="p-myvote" id="vote-mine" role="status"></p>
+      <p class="p-status" id="vote-status"></p>
+    </section>
+
+    <!-- Telefon do przyjaciela -->
+    <section class="view view--fit p-phone hidden" id="v-phone">
+      <header class="p-ring">
+        <span class="p-handset" aria-hidden="true">
+          <svg viewBox="0 0 24 24" width="34" height="34"><path fill="currentColor" d="M6.6 10.8a15.1 15.1 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.2.2 2.4.6 3.6.1.3 0 .7-.2 1z"/></svg>
+        </span>
+        <span class="p-ring-text"><span class="label">Telefon do przyjaciela</span><b id="phone-title"></b></span>
+        <span class="p-timer" id="phone-timer"></span>
+      </header>
+      <div class="p-bar p-bar--gold"><i id="phone-bar"></i></div>
+      <div class="lz lz--auto p-q"><div class="lz-in"><p class="p-q-text" id="phone-text"></p></div></div>
+      <div class="p-grid" id="phone-answers">
+        <button type="button" class="lz lz--auto lz--sm p-ans" data-testid="phone-A" data-letter="A"><span class="lz-in"><span class="lz-letter">A:</span><span class="lz-text"></span></span></button>
+        <button type="button" class="lz lz--auto lz--sm p-ans" data-testid="phone-B" data-letter="B"><span class="lz-in"><span class="lz-letter">B:</span><span class="lz-text"></span></span></button>
+        <button type="button" class="lz lz--auto lz--sm p-ans" data-testid="phone-C" data-letter="C"><span class="lz-in"><span class="lz-letter">C:</span><span class="lz-text"></span></span></button>
+        <button type="button" class="lz lz--auto lz--sm p-ans" data-testid="phone-D" data-letter="D"><span class="lz-in"><span class="lz-letter">D:</span><span class="lz-text"></span></span></button>
+      </div>
+      <div class="p-conf" id="phone-conf-box">
+        <label for="phone-conf" class="p-conf-label">Jak bardzo jesteś pewien? <b id="phone-conf-val">50%</b></label>
+        <input id="phone-conf" data-testid="phone-confidence" type="range" min="0" max="100" step="10" value="50">
+      </div>
+      <div class="p-grow"></div>
+      <p class="p-status" id="phone-status" role="status"></p>
+      <button type="button" class="p-btn p-btn--primary" id="phone-send" data-testid="phone-send">Wyślij podpowiedź</button>
+    </section>
+
+    <!-- Koniec rundy -->
+    <section class="view view--center hidden" id="v-final">
+      <div class="p-big-ico" id="final-ico" aria-hidden="true"></div>
+      <p class="label" id="final-kicker"></p>
+      <h1 class="p-big-title" id="final-title"></h1>
+      <p class="p-final-amount money" id="final-amount"></p>
+      <p class="p-big-text" id="final-text"></p>
+      <p class="p-tip-main" id="final-tip"></p>
+      <p class="p-tipstat" id="final-tips"></p>
+      <p class="p-big-sub">Patrz na ekran – prowadzący zaraz zdecyduje, co dalej.</p>
+    </section>
+
+    <!-- Koniec gry -->
+    <section class="view view--scroll hidden" id="v-ended">
+      <div class="p-logo"><img src="/assets/logo" alt="Droga do Miliona"></div>
+      <h1 class="p-h1">Dziękujemy za grę!</h1>
+      <div class="p-card p-score">
+        <span class="label">Twoje typowanie</span>
+        <p class="p-score-pts"><b class="money" id="end-pts">0</b> pkt</p>
+        <p class="p-score-rank" id="end-rank"></p>
+        <p class="p-small" id="end-tips"></p>
+      </div>
+      <div class="p-card">
+        <span class="label">Wyniki graczy</span>
+        <ol class="p-hist" id="end-hist"></ol>
+      </div>
+      <p class="p-note">Możesz już zamknąć tę stronę.</p>
+    </section>
+  </main>
+
+  <script src="/socket.io/socket.io.js"></script>
+  <script src="/shared/client.js"></script>
+  <script src="/play/play.js"></script>
+</body>
+</html>

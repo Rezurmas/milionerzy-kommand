@@ -1,0 +1,10 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 640 120" role="img" aria-label="Droga do Miliona">
+  <!-- Tymczasowe logo – podmień ten plik albo wrzuć obok logo.png (ma pierwszeństwo), patrz README -->
+  <defs>
+    <linearGradient id="g" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0" stop-color="#FFE7A8"/><stop offset=".5" stop-color="#F2B544"/><stop offset="1" stop-color="#B37A12"/>
+    </linearGradient>
+  </defs>
+  <path d="M24 4H636V96L616 116H4V24Z" fill="#0B1650" stroke="url(#g)" stroke-width="4"/>
+  <text x="320" y="76" text-anchor="middle" font-family="'Barlow Semi Condensed','Arial Narrow',Arial,sans-serif" font-weight="700" font-size="50" letter-spacing="6" textLength="560" lengthAdjust="spacingAndGlyphs" fill="url(#g)">DROGA DO MILIONA</text>
+</svg>

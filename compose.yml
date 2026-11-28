@@ -1,0 +1,39 @@
+# Produkcja: aplikacja + Caddy (HTTPS z Let's Encrypt). Uruchom: docker compose up -d
+services:
+  app:
+    build: .
+    restart: unless-stopped
+    env_file:
+      - path: .env
+        required: false
+    environment:
+      PUBLIC_URL: https://${DOMAIN}
+      TRUST_PROXY: "1"
+      SECURE_COOKIES: "1"
+    volumes:
+      - app_data:/data
+      # logo i tło z katalogu repozytorium – podmiana pliku bez przebudowy obrazu
+      - ./public/assets:/app/public/assets:ro
+    expose:
+      - "3000"
+
+  caddy:
+    image: caddy:2
+    restart: unless-stopped
+    depends_on:
+      - app
+    ports:
+      - "80:80"
+      - "443:443"
+      - "443:443/udp"
+    environment:
+      DOMAIN: ${DOMAIN}
+    volumes:
+      - ./Caddyfile:/etc/caddy/Caddyfile:ro
+      - caddy_data:/data
+      - caddy_config:/config
+
+volumes:
+  app_data:
+  caddy_data:
+  caddy_config:
