@@ -698,7 +698,7 @@
       li.appendChild(el('span', 'p-name', p.name));
       // najwyżej jeden znacznik, żeby wiersz się mieścił
       if (p.id === hot && st.round && ['INTRO_PLAYER', ...Q_PHASES].includes(st.phase)) li.appendChild(el('span', 'tag tag--gold', 'w fotelu'));
-      else if (p.noDevice) li.appendChild(el('span', 'tag tag--nodev', p.played ? 'grał · bez tel.' : 'bez telefonu'));
+      else if (p.noDevice) li.appendChild(el('span', 'tag tag--nodev', p.played ? 'grał · bez tel.' : 'bez tel.'));
       else if (p.played) li.appendChild(el('span', 'tag' + (p.connected ? '' : ' tag--off'), p.connected ? 'już grał' : 'grał · rozł.'));
       else if (!p.connected) li.appendChild(el('span', 'tag tag--off', 'rozłączony'));
       const rn = el('button', 'btn btn--ghost btn--sm', 'Imię');

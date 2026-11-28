@@ -362,3 +362,4 @@ Adresy stron: `/play`, `/screen`, `/seat`, `/host?t=…`, `/admin`. `/` przekier
 - GAME_OVER/WIN: zmienia się tylko `winnings.current` (= `final.amount`).
 - `addPlayer` działa też przy zablokowanym dołączaniu; `removeDisconnected` nie unieważnia tokenów.
 - Stan gry w bazie ma wersję 2 (migracja z v1).
+- (po recenzji kontrolnej) Telefony (`play`) dostają `fff.results`, `fff.winnerId` i `fff.correct` dopiero od `fff.revealAt` – wcześniej `results: null`, `winnerId: null`, brak `correct`; serwer wysyła stan w chwili `revealAt`. `drawTie` przesuwa `revealAt` na koniec ruletki (+2,8 s). `startFff`, `assignPlayer` i `startRound` wyłączają `showRules`.

@@ -47,7 +47,7 @@ function buildGame(s, role) {
   return g;
 }
 
-function buildFff(s, role, playerId) {
+function buildFff(s, role, playerId, now = Date.now()) {
   if (!s.fff || !FFF_PHASES.includes(s.phase)) return null;
   const q = s.fffQuestions.find((x) => x.id === s.fff.questionId);
   if (!q) return null;
@@ -78,6 +78,12 @@ function buildFff(s, role, playerId) {
     out.tie = bool(s.fff.tie);
     out.tieCandidates = out.tie && Array.isArray(s.fff.tieCandidates) ? s.fff.tieCandidates.filter((x) => typeof x === 'string') : [];
     out.revealAt = numOrNull(s.fff.revealAt);
+    // Telefony: wyniki, zwycięzca i poprawna odpowiedź dopiero od revealAt (projektor ogłasza pierwszy).
+    if (role === 'play' && out.revealAt && now < out.revealAt) {
+      delete out.correct;
+      out.results = null;
+      out.winnerId = null;
+    }
   }
   return out;
 }
@@ -254,7 +260,7 @@ function filterState(s, { role, playerId = null, now = Date.now() } = {}) {
     out.fff = null;
     out.round = null;
   } else {
-    out.fff = buildFff(s, role, playerId);
+    out.fff = buildFff(s, role, playerId, now);
     out.round = buildRound(s, role, playerId);
   }
   out.history = s.history.map((h) => ({ name: String(h.name), amount: h.amount, reason: String(h.reason) }));

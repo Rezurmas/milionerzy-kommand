@@ -14,6 +14,7 @@ const ROUND_PHASES = [...ROUND_ACTIVE, 'GAME_OVER', 'WIN'];
 const FFF_PHASES = ['FFF_QUESTION', 'FFF_RESULTS', 'INTRO_PLAYER'];
 const BEFORE_LOCK = ['Q_READY', 'Q_SHOWN', 'Q_ANSWERS', 'Q_SELECTED'];
 const FFF_GRACE_MIN_MS = 500;   // zapas na odpowiedzi „w drodze” po upływie czasu eliminacji
+const TIE_DRAW_MS = 2800; // czas ruletki remisu na projektorze
 const FFF_GRACE_MAX_MS = 1500;
 const RESTORE_FFF_MIN_MS = 5000; // po restarcie eliminacje nie zamykają się wcześniej
 const TIP_POINTS_PER_LEVEL = 10;
@@ -160,18 +161,34 @@ const BANNED = [
   'sraj', 'sral', 'srac', 'zesra', 'penis', 'wagin', 'cyck', 'ruchac', 'ruchan', 'obciag', 'spierdal',
   'fuck', 'fuk', 'shit', 'bitch', 'dick', 'cunt', 'porn', 'nigg', 'hitler', 'sex', 'seks',
 ];
-const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b', '@': 'a', $: 's', '!': 'i' };
+// Krótkie rdzenie, które często są częścią zwykłych imion i nazwisk (Sexton, Ahuja, Jebsen, Dickens):
+// sprawdzane tylko jako całe słowo.
+const WHOLE_WORD = new Set(['jeb', 'huj', 'dick', 'sex', 'seks', 'fuk', 'cipa', 'porn']);
+const LEET = { 0: 'o', 1: 'i', 3: 'e', 4: 'a', 5: 's', 7: 't', 8: 'b', '@': 'a', $: 's', '!': 'i', '*': 'u' };
 
 function normalizeForFilter(name) {
-  let t = name.toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/\p{M}/gu, '');
-  t = t.replace(/[0-9@$!]/g, (c) => LEET[c] || '');
+  // NFKC: znaki pełnej szerokości (ｋｕｒｗａ) → zwykłe litery
+  let t = name.normalize('NFKC').toLowerCase().replace(/ł/g, 'l').normalize('NFD').replace(/\p{M}/gu, '');
+  t = t.replace(/[0-9@$!*]/g, (c) => LEET[c] || '');
   t = t.replace(/[^a-z]/g, '');
   return t.replace(/(.)\1+/g, '$1');
 }
 
+// Słowo = rdzeń + typowa polska końcówka (jebac, jebany, cipka) – ale nie Jebsen, Sexton, Ahuja.
+const WORD_SUFFIX = '(a|ac|any|ana|ane|ani|ie|nij|nac|ka|ki|ko|ek|y|i|o|u|em)?';
+const WHOLE_RE = new Map([...WHOLE_WORD].map((w) => [w, new RegExp('^' + w + WORD_SUFFIX + '$')]));
+
+function matchesBanned(t, words) {
+  return BANNED.some((w) => (WHOLE_WORD.has(w) ? words.some((x) => WHOLE_RE.get(w).test(x)) : t.includes(w)));
+}
+
 function isProfane(name) {
+  const words = name.split(/[\s._\-]+/).map(normalizeForFilter).filter(Boolean);
   const t = normalizeForFilter(name);
-  return BANNED.some((w) => t.includes(w));
+  if (matchesBanned(t, words)) return true;
+  // „hvj”, „kvrwa” – v udające u
+  const tv = t.replace(/v/g, 'u');
+  return tv !== t && matchesBanned(tv, words.map((w) => w.replace(/v/g, 'u')));
 }
 
 // Imię → { ok, name } albo błąd BAD_NAME.
@@ -487,6 +504,7 @@ function createGame(opts = {}) {
     if (!s.revealedFff.includes(q.id)) s.revealedFff.push(q.id);
     s.phase = 'FFF_RESULTS';
     fx('fffResults');
+    armFffReveal();
   }
 
   function finishReveal() {
@@ -552,7 +570,13 @@ function createGame(opts = {}) {
     }
   }
 
+  // W chwili revealAt telefony dostają wyniki eliminacji (filtr ukrywa je wcześniej) – wysyłamy stan.
+  function armFffReveal() {
+    if (s.fff && s.fff.closed && s.fff.revealAt) schedule('fffReveal', s.fff.revealAt, () => commit());
+  }
+
   function armTimers() {
+    armFffReveal();
     if (s.phase === 'FFF_QUESTION' && s.fff && !s.fff.closed) {
       const at = Math.max(s.fff.closeAt || s.fff.deadline + FFF_GRACE_MIN_MS, fffNoCloseBefore);
       schedule('fff', at, () => { closeFff(); commit(); });
@@ -635,6 +659,7 @@ function createGame(opts = {}) {
         results: null, winnerId: null, tie: false, tieCandidates: [], revealAt: null,
       };
       s.phase = 'FFF_QUESTION';
+      s.showRules = false; // plansza zasad nie może zasłaniać eliminacji
       fx('fffStart');
       schedule('fff', s.fff.closeAt, () => { closeFff(); commit(); });
       return null;
@@ -655,6 +680,9 @@ function createGame(opts = {}) {
       s.fff.winnerId = w.id;
       s.fff.tie = false;
       s.fff.tieCandidates = [];
+      // Telefony poznają wynik losowania dopiero po ruletce na projektorze.
+      s.fff.revealAt = Math.max(s.fff.revealAt || 0, now() + TIE_DRAW_MS);
+      armFffReveal();
       fx('tieDraw', { candidates: cands.map((p) => ({ id: p.id, name: p.name })), winnerId: w.id });
       return null;
     },
@@ -675,6 +703,7 @@ function createGame(opts = {}) {
       if (!inPhase('LOBBY', 'FFF_RESULTS', 'GAME_OVER', 'WIN')) return fail('WRONG_PHASE');
       const p = playerById(a.playerId);
       if (!p) return fail('NO_PLAYER');
+      s.showRules = false;
       cancel('fff');
       s.fff = null;
       s.round = newRound(p);
@@ -686,6 +715,7 @@ function createGame(opts = {}) {
     startRound() {
       if (!inPhase('INTRO_PLAYER')) return fail('WRONG_PHASE');
       s.fff = null;
+      s.showRules = false;
       return loadQuestion();
     },
 

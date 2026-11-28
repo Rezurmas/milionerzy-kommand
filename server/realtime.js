@@ -295,7 +295,8 @@ module.exports = function attachRealtime(io, ctx) {
     const t = token && OWN_TOKEN_RE.test(token) ? token : newToken();
     const th = sha256(t);
     const r = game.addPlayer(p.name, th);
-    if (!r.ok) return r;
+    // Odrzucone imię / zablokowane dołączanie nie zużywa limitu nowych uczestników.
+    if (!r.ok) { newLimiter.untake(`${ip}|${entry.id}`); return r; }
     bind(socket, entry, { role: 'play', playerId: r.player.id, tokenHash: th, token: t });
     return { ok: true, token: t, playerId: r.player.id, gameId: entry.id };
   }

@@ -481,7 +481,8 @@
     const f = S.fff;
     const me = S.me;
     // Wyniki dopiero od revealAt – najpierw ogląda je cała sala na projektorze
-    if (f && f.revealAt && M.now() < f.revealAt) {
+    // (serwer wysyła wyniki telefonom dopiero od revealAt – do tego czasu results === null)
+    if (f && ((f.revealAt && M.now() < f.revealAt) || f.results == null)) {
       return renderBig('FFF_RESULTS', {
         ico: 'eye', kicker: 'Eliminacje zakończone', title: 'Patrz na ekran!',
         text: 'Za chwilę zobaczysz, kto wygrał.', sub: f.myAnswer ? 'Twoja odpowiedź dotarła.' : '',

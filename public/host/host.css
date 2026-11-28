@@ -386,3 +386,4 @@ body[data-phase="WIN"] .over-card { border-color: var(--c-gold); box-shadow: 0 0
   .over-amount { font-size: 46px; }
   .people-list { grid-template-columns: minmax(0, 1fr); }
 }
+.person .tag { flex: 0 0 auto; white-space: nowrap; } /* znacznik nie może się ucinać */

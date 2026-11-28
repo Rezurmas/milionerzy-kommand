@@ -22,6 +22,8 @@ function createLimiter({ limit, windowMs, now = () => Date.now() }) {
       return true;
     },
     reset(key) { hits.delete(key); },
+    // Oddaje ostatnią próbę (np. gdy operacja i tak się nie udała z innego powodu).
+    untake(key) { const arr = hits.get(key); if (arr && arr.length) arr.pop(); },
     // Okresowe sprzątanie, żeby mapa nie rosła.
     sweep() { const t = now(); for (const k of [...hits.keys()]) prune(k, t); },
   };
