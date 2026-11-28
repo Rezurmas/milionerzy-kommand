@@ -107,7 +107,10 @@ body.show-ui .start-show.is-done.can-fs { opacity: .8 !important; pointer-events
 .count-num.bump { animation: bump 380ms var(--ease-out); }
 .lock-badge { align-self: center; font-size: 30px; font-weight: 700; padding: 8px 20px; color: #fff; background: var(--g-bad); border: 2px solid var(--c-bad-frame); letter-spacing: .06em; }
 
-.lobby-bottom { position: absolute; left: 110px; right: 110px; top: 772px; bottom: 70px; display: flex; gap: 30px; }
+.lobby-bottom { position: absolute; left: 110px; right: 110px; top: 768px; bottom: 34px; display: flex; gap: 30px; }
+.lobby-bottom .board-list li { font-size: 27px; }
+.lobby-bottom .board-list { gap: 3px; }
+.lobby-bottom .board-title { margin-bottom: 6px; }
 .names { flex: 1 1 auto; min-width: 0; display: flex; flex-wrap: wrap; align-content: flex-start; gap: 12px 14px; overflow: hidden; }
 .name-chip {
   font-size: 34px; font-weight: 600; line-height: 1; padding: 10px 22px 11px;
@@ -374,6 +377,7 @@ body.show-ui .start-show.is-done.can-fs { opacity: .8 !important; pointer-events
 /* baner kwoty gwarantowanej (fx safeReached, po mignięciach) */
 .safe-banner { position: absolute; left: 60px; right: 30px; top: 190px; height: 300px; display: flex; flex-direction: column; align-items: center; justify-content: center; opacity: 0; visibility: hidden; pointer-events: none; z-index: 5;
   background: radial-gradient(ellipse 60% 70% at 50% 50%, rgba(5,8,36,.92) 0%, rgba(5,8,36,.75) 60%, rgba(5,8,36,0) 100%); }
+#L-game.safe-on .g-over { opacity: 0; transition: opacity 300ms 1.2s; }
 .safe-banner.show { visibility: visible; animation: safe-in 4.4s var(--ease-out) 1.3s both; }
 .safe-lbl { font-size: 44px; font-weight: 700; letter-spacing: .26em; text-transform: uppercase; color: var(--c-gold-soft); text-shadow: var(--halo); }
 .safe-amt { font-size: 150px; font-weight: 700; line-height: 1.05; font-variant-numeric: tabular-nums; background: linear-gradient(180deg, #FFF3C4 0%, #F2B544 55%, #C98A1A 100%); -webkit-background-clip: text; background-clip: text; color: transparent; filter: drop-shadow(0 4px 10px rgba(0,0,0,.6)) drop-shadow(0 0 26px rgba(242,181,68,.5)); }

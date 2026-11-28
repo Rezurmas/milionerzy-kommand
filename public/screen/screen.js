@@ -792,7 +792,7 @@
     tog(chip, 'hidden', !chipOn);
     tog(chip, 'open', chipOn && tips.open);
     if (chipOn) setText(chip, tips.open ? 'Sala typuje: ' + tips.count + ' z ' + tips.eligible : 'Typy sali: ' + tips.count + ' · zamknięte');
-    if (ph !== 'Q_REVEAL') $('safeBanner').classList.remove('show');
+    if (ph !== 'Q_REVEAL') { $('safeBanner').classList.remove('show'); L_GAME.classList.remove('safe-on'); }
 
     renderLifelines(s, prev);
     renderLadder(s, prev && GAME_PHASES.includes(prev.phase) ? prev : null);
@@ -931,7 +931,9 @@
     const b = $('safeBanner');
     setText($('safeAmt'), money(amount));
     replay(b, 'show');
+    L_GAME.classList.add('safe-on');
     gameSeq.at(mqReduce.matches ? 0 : 1300, () => { if (window.Sfx) Sfx.play('safe'); });
+    gameSeq.at(5700, () => L_GAME.classList.remove('safe-on'));
   }
   function onFx(fx) {
     if (fx && fx.type === 'safeReached') { showSafe(fx.amount); return; }
