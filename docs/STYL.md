@@ -59,7 +59,10 @@ Pomarańcz (jasny) i zieleń (ciemna) różnią się też jasnością, a poprawn
 
 ## 5. Logo i tło (dojdą później)
 - **Logo:** `public/assets/logo.svg` (teraz tymczasowe). Prawdziwe logo wystarczy podmienić pod tą samą nazwą albo wrzucić `logo.png` i zmienić `src` w znacznikach `<img>` logo. Ekrany używają logo przez `<img src="/assets/logo.svg" alt="Droga do Miliona">`.
-- **Tło:** w `style.css` jest zmienna `--bg-image: none`. Po dodaniu pliku `public/assets/tlo.jpg` wystarczy w `:root` ustawić `--bg-image: url('/assets/tlo.jpg')`. Gradient sceny zostaje pod spodem jako zapas.
+- **Tło:** w `style.css` jest zmienna `--bg-image: none`. Po dodaniu pliku `public/assets/tlo.jpg` ustaw w `:root`:
+  `--bg-image: linear-gradient(rgba(5,8,36,.55), rgba(5,8,36,.55)), url('/assets/tlo.jpg');`
+  Granatowa warstwa 55% przyciemnia zdjęcie tak, że napisy bez pola (imię gracza, podpisy) zachowują kontrast ≥ 4,5:1. Jaśniejsze zdjęcie = mocniejsza warstwa (do .7). Gradient sceny zostaje pod spodem jako zapas.
+- **Logo – proporcje:** ekrany ograniczają logo wysokością i szerokością (`max-height` / `max-width`), więc pasuje logo poziome i kwadratowe. Najlepiej SVG z tekstem zamienionym na krzywe albo PNG z przezroczystym tłem (≥ 1200 px szerokości). Napis w SVG wczytanym przez `<img>` nie widzi fontów strony.
 - Ekrany nie mogą zakładać konkretnego wyglądu tła – tekst musi być czytelny na ciemnym, zróżnicowanym obrazie (dlatego pola mają pełne wypełnienie, a nie przezroczyste).
 
 ## 6. Ruch – czasy animacji (wspólne dla wszystkich ekranów)

@@ -49,7 +49,7 @@
   --c-locked-2: #E8890C;
   --c-locked-frame: #FFE0A3;
   --c-on-locked: #2A1600;
-  --c-ok-1: #2BA84E;            /* poprawna */
+  --c-ok-1: #23964A;            /* poprawna (biały tekst ≥ 3,5:1) */
   --c-ok-2: #15702F;
   --c-ok-frame: #B9F0C6;
   --c-bad-1: #B3262A;           /* błędna */
@@ -102,6 +102,10 @@ body {
   min-height: 100dvh;
   -webkit-font-smoothing: antialiased;
 }
+/* Telefony i tablety: background-attachment: fixed jest ciężkie (a iOS go nie obsługuje) */
+@media (hover: none) and (pointer: coarse) {
+  body { background-attachment: scroll, scroll; }
+}
 button, input, select, textarea { font: inherit; color: inherit; }
 button { cursor: pointer; }
 button:disabled { cursor: not-allowed; }
@@ -141,15 +145,20 @@ img { max-width: 100%; }
   background: var(--g-field);
   clip-path: polygon(calc(var(--cut) - 1px) 0, 100% 0, 100% calc(100% - var(--cut) + 1px), calc(100% - var(--cut) + 1px) 100%, 0 100%, 0 calc(var(--cut) - 1px));
   text-shadow: 0 1px 2px rgba(0,0,0,.45);
-  transition: background var(--t-med) var(--ease-out), color var(--t-med) var(--ease-out);
+  transition: color var(--t-med) var(--ease-out); /* bez przejścia tła – mignięcie przy zmianie gradientu */
 }
 /* połysk w górnej połowie */
 .lz-in::before {
   content: ""; position: absolute; left: 0; right: 0; top: 0; height: 48%;
   background: linear-gradient(180deg, rgba(255,255,255,.16), rgba(255,255,255,.03));
+  /* własny clip-path: Chromium potrafi zostawić nieodświeżony róg połysku po animacji transform */
+  clip-path: polygon(calc(var(--cut) - 1px) 0, 100% 0, 100% 100%, 0 100%, 0 calc(var(--cut) - 1px));
   pointer-events: none;
 }
 .lz-in > * { position: relative; }
+/* Pole, którego wysokość rośnie z treścią (zawijane odpowiedzi): wnętrze w przepływie, ramka = padding */
+.lz--auto { padding: var(--frame-w); min-height: 0; }
+.lz--auto .lz-in { position: relative; inset: auto; min-height: calc(48px - 2 * var(--frame-w)); padding-top: .45em; padding-bottom: .45em; }
 .lz--sm { --cut: var(--cut-sm); }
 .lz--center .lz-in { justify-content: center; text-align: center; }
 
@@ -157,7 +166,7 @@ img { max-width: 100%; }
 .lz-text { font-weight: 600; flex: 1 1 auto; min-width: 0; }
 
 /* Stany pola odpowiedzi */
-.lz--proposal { background-color: var(--c-locked-1); }
+.lz--proposal { background-color: var(--c-locked-1); --frame-w: 4px; }
 .lz--proposal .lz-in { background: linear-gradient(180deg, #3A3A8C 0%, #1B1F5C 100%); }
 .lz--selected,
 .lz--locked { background-color: var(--c-locked-frame); }
@@ -178,12 +187,19 @@ img { max-width: 100%; }
 .lz--gone .lz-in > * { visibility: hidden; }
 .lz--hidden-text .lz-in > * { visibility: hidden; }
 .lz--gold { background-color: var(--c-gold); }
+/* Ikona ✓ / ✗ w polu (włączana klasą .lz--mark, żeby stan nie zależał tylko od koloru) */
+.lz--mark.lz--correct .lz-in::after,
+.lz--mark.lz--wrong .lz-in::after { position: relative; margin-left: auto; padding-left: .4em; font-weight: 700; font-size: 1.1em; line-height: 1; color: #fff; }
+.lz--mark.lz--correct .lz-in::after { content: "✓"; }
+.lz--mark.lz--wrong .lz-in::after { content: "✗"; }
 .lz--dim { background-color: var(--c-frame-dim); }
 .lz--dim .lz-in { background: var(--c-gone); color: var(--c-faint); }
 
 button.lz { width: 100%; color: inherit; }
 button.lz:not(:disabled):active { transform: scale(.985); }
 button.lz:disabled { cursor: default; }
+/* clip-path obcina outline – fokus pokazujemy złotą, grubszą ramką */
+button.lz:focus-visible { outline: none; background-color: var(--c-gold); --frame-w: 4px; }
 
 @keyframes lz-pulse {
   0%, 100% { filter: brightness(1); }
@@ -269,7 +285,7 @@ input[type=text], input[type=password], input[type=number], input:not([type]), s
 input::placeholder, textarea::placeholder { color: var(--c-faint); }
 
 /* Pasek stanu połączenia */
-.conn-badge { position: fixed; z-index: 50; left: 50%; top: 10px; transform: translateX(-50%); padding: 6px 14px; font-size: 15px; font-weight: 600; background: var(--c-bad-2); border: 1px solid var(--c-bad-frame); }
+.conn-badge { position: fixed; z-index: 50; left: 50%; top: max(10px, env(safe-area-inset-top)); white-space: nowrap; transform: translateX(-50%); padding: 6px 14px; font-size: 15px; font-weight: 600; background: var(--c-bad-2); border: 1px solid var(--c-bad-frame); }
 
 /* ---------- Animacje wspólne ---------- */
 @keyframes fade-in { from { opacity: 0; } to { opacity: 1; } }
