@@ -245,7 +245,7 @@ Fazy: `PAIRING` (tylko niesparowane urządzenie), `LOBBY`, `FFF_QUESTION`, `FFF_
 | `POST /api/login {login, password}` | ustawia `sid`; limit 5 prób/min z IP |
 | `POST /api/logout` | |
 | `GET /api/me` | `{ login }` albo 401 |
-| `GET /api/sets` | `[ { id, name, questionCount, fffCount, locked, updatedAt } ]` |
+| `GET /api/sets` | `[ { id, name, questionCount, fffCount, levelCounts, locked, updatedAt } ]` (`levelCounts` = liczba pytań na poziomach 1–12, bez treści) |
 | `POST /api/sets {name}` | nowy pusty zestaw |
 | `GET /api/sets/:id` | pełny zestaw z odpowiedziami; **423 `SET_LOCKED`** gdy trwa gra na nim |
 | `PUT /api/sets/:id` | zapis całego zestawu (format z rozdz. 2); 423 gdy zablokowany; 400 z listą błędów walidacji |

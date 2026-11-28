@@ -21,7 +21,9 @@
 }
 .adm-top__in { max-width: 1140px; margin: 0 auto; padding: 10px 16px; display: flex; align-items: center; gap: 12px 24px; flex-wrap: wrap; }
 .adm-brand { display: inline-flex; align-items: center; gap: 12px; text-decoration: none; }
-.adm-brand img { height: 36px; width: auto; display: block; }
+/* Logo ograniczone wysokością i szerokością – pasuje poziome i kwadratowe (STYL 5). */
+.adm-brand { flex: none; }
+.adm-brand img { display: block; flex: none; height: 40px; width: auto; max-width: 200px; object-fit: contain; object-position: left center; }
 .adm-brand__role { font-size: 14px; font-weight: 700; letter-spacing: .25em; text-transform: uppercase; color: var(--c-muted); }
 .adm-nav { display: flex; gap: 4px; flex-wrap: wrap; }
 .adm-nav a {
@@ -83,7 +85,7 @@ a.btn[aria-disabled="true"] { background: #13205E; border-color: var(--c-line-di
 /* ---------- Logowanie ---------- */
 .login-wrap { min-height: calc(100vh - 200px); display: grid; place-items: center; }
 .login-card { width: 100%; max-width: 420px; padding: 28px 24px; }
-.login-logo { display: block; margin: 0 auto 10px; width: 100%; max-width: 320px; height: auto; }
+.login-logo { display: block; margin: 0 auto 10px; width: auto; height: auto; max-width: min(320px, 100%); max-height: 140px; }
 .login-title { margin: 8px 0 4px; text-align: center; font-size: 22px; letter-spacing: .2em; text-transform: uppercase; color: var(--c-gold); outline: none; }
 .login-card > .muted { text-align: center; margin: 0 0 16px; }
 .login-card .btn { margin-top: 20px; }
@@ -210,6 +212,10 @@ label.btn { cursor: pointer; }
 .w-short-field { margin-top: 14px; }
 .checks { display: flex; flex-direction: column; gap: 6px; margin-top: 14px; }
 .check { display: flex; align-items: center; gap: 10px; min-height: 36px; cursor: pointer; font-size: 17px; }
+.check__hint { color: var(--c-faint); font-size: 15px; }
+.capacity { margin: 10px 0 0; font-size: 16px; color: var(--c-text-2); }
+.ed-info .capacity { margin: 0 0 8px; }
+.capacity__note { display: block; color: var(--c-faint); font-size: 14px; }
 input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--c-gold); flex: 0 0 auto; cursor: pointer; }
 .num-grid { display: grid; grid-template-columns: 1fr 1fr; gap: 12px; margin-top: 14px; }
 .num-grid .field + .field { margin-top: 0; }
@@ -257,7 +263,7 @@ input[type=checkbox] { width: 22px; height: 22px; accent-color: var(--c-gold); f
 }
 @media (max-width: 520px) {
   .adm-top__in { gap: 6px 12px; padding: 8px 12px; }
-  .adm-brand img { height: 28px; }
+  .adm-brand img { height: 34px; max-width: 150px; }
   .adm-brand__role { display: none; }
   .adm-nav { order: 3; width: 100%; }
   .adm-nav a { flex: 1 1 0; justify-content: center; padding: 0 6px; font-size: 17px; }

@@ -22,11 +22,9 @@ const GAME_ERRORS = {
   SET_TOO_SMALL: [400, 'Zestaw ma za mało pytań, żeby zagrać (potrzeba co najmniej 12 pytań i 1 pytania eliminacyjnego).'],
   SET_NOT_FOUND: [404, 'Nie znaleziono zestawu.'],
   SET_LOCKED: [423, 'Na tym zestawie trwa już gra. Zakończ ją, aby użyć zestawu ponownie.'],
-  GAME_NOT_FOUND: [404, 'Nie znaleziono gry.'],
-  NOT_FOUND: [404, 'Nie znaleziono gry.'],
-  GAME_ENDED: [400, 'Gra jest już zakończona.'],
-  BAD_INPUT: [400, 'Niepoprawne dane.'],
   BAD_LADDER: [400, 'Niepoprawna drabinka kwot.'],
+  NO_PIN: [503, 'Brak wolnego PIN-u – spróbuj ponownie za chwilę.'],
+  SHUTDOWN: [503, 'Serwer jest właśnie restartowany – spróbuj za chwilę.'],
 };
 
 function gameError(res, e) {
@@ -43,6 +41,27 @@ function attachmentName(name, ext) {
   return `attachment; filename="${ascii || 'zestaw'}.${ext}"; filename*=UTF-8''${encodeURIComponent(base.slice(0, 80))}.${ext}`;
 }
 
+// Origin zgodny z Host (lub PUBLIC_URL); bez Origin – tylko Sec-Fetch-Site: same-origin.
+function sameOrigin(req, publicHost) {
+  const origin = req.headers.origin;
+  if (origin !== undefined) {
+    if (origin === 'null') return false;
+    let host = '';
+    try { host = new URL(origin).host; } catch { return false; }
+    return host === req.headers.host || (!!publicHost && host === publicHost);
+  }
+  return req.headers['sec-fetch-site'] === 'same-origin';
+}
+
+// Liczba pytań na poziomach 1–12 (bez treści – do szacunku „na ilu graczy”).
+function levelCounts(data) {
+  const out = new Array(setformat.LEVEL_MAX).fill(0);
+  for (const q of (data && data.questions) || []) {
+    if (Number.isInteger(q.level) && q.level >= 1 && q.level <= out.length) out[q.level - 1]++;
+  }
+  return out;
+}
+
 module.exports = function (app, ctx) {
   const { config, db } = ctx;
   const router = express.Router();
@@ -53,16 +72,14 @@ module.exports = function (app, ctx) {
   const ready = auth.ensureAdmin(ctx).catch((e) => console.error(e));
 
   router.use((req, res, next) => { res.setHeader('Cache-Control', 'no-store'); next(); });
-  // Prosta ochrona przed CSRF: zapytania zmieniające dane muszą przyjść z tej samej strony.
+  // CSRF (PROTOKOL 10.4): zapytanie zmieniające dane wymaga Origin zgodnego z hostem
+  // albo Sec-Fetch-Site: same-origin. Origin: null (np. z piaskownicy) odrzucamy.
+  let publicHost = '';
+  try { publicHost = new URL(config.publicUrl).host; } catch { /* brak PUBLIC_URL */ }
   router.use((req, res, next) => {
-    if (req.method === 'GET' || req.method === 'HEAD') return next();
-    const origin = req.headers.origin;
-    if (origin && origin !== 'null') {
-      let host = '';
-      try { host = new URL(origin).host; } catch { /* zły nagłówek */ }
-      if (host !== req.headers.host) return fail(res, 403, 'FORBIDDEN', 'Zapytanie z innej strony zostało odrzucone.');
-    }
-    next();
+    if (req.method === 'GET' || req.method === 'HEAD' || req.method === 'OPTIONS') return next();
+    if (sameOrigin(req, publicHost)) return next();
+    fail(res, 403, 'FORBIDDEN', 'Zapytanie z innej strony zostało odrzucone.');
   });
   router.use(auth.attachUser(ctx));
 
@@ -124,9 +141,13 @@ module.exports = function (app, ctx) {
 
   // ---------- Zestawy ----------
   router.get('/sets', (req, res) => {
-    res.json(db.sets.list(req.user.id).map((s) => ({
-      id: s.id, name: s.name, questionCount: s.questionCount, fffCount: s.fffCount, locked: s.locked, updatedAt: s.updatedAt,
-    })));
+    res.json(db.sets.list(req.user.id).map((s) => {
+      const full = db.sets.get(s.id);
+      return {
+        id: s.id, name: s.name, questionCount: s.questionCount, fffCount: s.fffCount, locked: s.locked, updatedAt: s.updatedAt,
+        levelCounts: levelCounts(full && full.data),
+      };
+    }));
   });
 
   router.post('/sets', (req, res) => {
@@ -226,7 +247,7 @@ module.exports = function (app, ctx) {
   const hostUrl = (token) => `${config.publicUrl}/host?t=${encodeURIComponent(token)}`;
   const joinUrl = (pin) => `${config.publicUrl}/play?pin=${encodeURIComponent(pin)}`;
 
-  router.post('/games', wrap(async (req, res) => {
+  router.post('/games', (req, res) => {
     const body = req.body || {};
     if (typeof body.setId !== 'string' || !body.setId) return fail(res, 400, 'BAD_INPUT', 'Wybierz zestaw pytań.');
     const set = db.sets.get(body.setId);
@@ -238,7 +259,7 @@ module.exports = function (app, ctx) {
     if (!gamesReady(res)) return;
     let g;
     try {
-      g = await ctx.games.create({ ownerId: req.user.id, setId: set.id, ladder: cfg.ladder, settings: cfg.settings });
+      g = ctx.games.create({ ownerId: req.user.id, setId: set.id, ladder: cfg.ladder, settings: cfg.settings });
     } catch (e) {
       return gameError(res, e);
     }
@@ -247,7 +268,7 @@ module.exports = function (app, ctx) {
       hostUrl: hostUrl(g.hostToken), joinUrl: joinUrl(g.pin),
       screenUrl: `${config.publicUrl}/screen`, seatUrl: `${config.publicUrl}/seat`,
     });
-  }));
+  });
 
   function safeSummary(id) {
     if (!ctx.games || typeof ctx.games.summary !== 'function') return null;
@@ -256,8 +277,7 @@ module.exports = function (app, ctx) {
 
   function setNameOf(g) {
     const c = g.config || {};
-    if (c.set && typeof c.set.name === 'string') return c.set.name;
-    if (typeof c.setName === 'string') return c.setName;
+    if (typeof c.setName === 'string' && c.setName) return c.setName;
     const s = g.setId ? db.sets.get(g.setId) : null;
     return s && s.ownerId === g.ownerId ? s.name : '(usunięty zestaw)';
   }
@@ -270,8 +290,7 @@ module.exports = function (app, ctx) {
         status: g.status, phase: sum ? sum.phase : null,
         createdAt: g.createdAt, endedAt: g.endedAt,
         rounds: sum && Array.isArray(sum.rounds) ? sum.rounds.length : 0,
-        players: sum && typeof sum.players === 'number' ? sum.players
-          : (sum && Array.isArray(sum.players) ? sum.players.length : null),
+        players: sum ? sum.players : null,
       };
     }));
   });
@@ -279,30 +298,37 @@ module.exports = function (app, ctx) {
   router.get('/games/:id', (req, res) => {
     const g = ownGame(req, res);
     if (!g) return;
-    const sum = safeSummary(g.id);
-    const base = { id: g.id, pin: g.pin, status: g.status, createdAt: g.createdAt, endedAt: g.endedAt, setName: setNameOf(g) };
-    res.json({ ok: true, ...base, phase: null, players: null, rounds: [], ...(sum || {}), setName: base.setName });
+    const sum = safeSummary(g.id) || {};
+    // Pola wybrane jawnie (summary ma też ownerId/setId – panel ich nie potrzebuje).
+    res.json({
+      ok: true, id: g.id, pin: g.pin, status: sum.status || g.status, phase: sum.phase || null,
+      players: typeof sum.players === 'number' ? sum.players : null,
+      rounds: Array.isArray(sum.rounds) ? sum.rounds : [],
+      createdAt: g.createdAt, endedAt: g.endedAt, setName: setNameOf(g),
+      currency: (g.config && g.config.settings && g.config.settings.currency) || '',
+    });
   });
 
-  router.post('/games/:id/host-link', wrap(async (req, res) => {
+  router.post('/games/:id/host-link', (req, res) => {
     const g = ownGame(req, res);
     if (!g) return;
     if (g.status !== 'live') return fail(res, 400, 'GAME_ENDED', 'Gra jest już zakończona.');
     if (!gamesReady(res)) return;
     let token;
-    try { token = await ctx.games.regenerateHostToken(g.id); } catch (e) { return gameError(res, e); }
-    if (token && typeof token === 'object') token = token.hostToken;
+    try { token = ctx.games.regenerateHostToken(g.id); } catch (e) { return gameError(res, e); }
+    // null = gry nie ma już w pamięci menedżera (zakończona w międzyczasie)
+    if (!token) return fail(res, 400, 'GAME_ENDED', 'Gra jest już zakończona.');
     res.json({ ok: true, hostUrl: hostUrl(token) });
-  }));
+  });
 
-  router.post('/games/:id/end', wrap(async (req, res) => {
+  router.post('/games/:id/end', (req, res) => {
     const g = ownGame(req, res);
     if (!g) return;
     if (g.status !== 'live') return res.json({ ok: true, status: g.status });
     if (!gamesReady(res)) return;
-    try { await ctx.games.end(g.id); } catch (e) { return gameError(res, e); }
+    try { ctx.games.end(g.id); } catch (e) { return gameError(res, e); }
     res.json({ ok: true, status: 'ended' });
-  }));
+  });
 
   // ---------- QR ----------
   router.get('/qr', wrap(async (req, res) => {

@@ -12,8 +12,8 @@
     [40000, true], [75000, false], [125000, false], [250000, false], [500000, false], [1000000, false],
   ].map(([amount, safe]) => ({ amount, safe }));
   const DEFAULT_SETTINGS = {
-    currency: 'zł', lifelines: ['fifty', 'audience', 'phone'], fffSeconds: 20, audienceSeconds: 20,
-    phoneSeconds: 30, audienceLive: true, revealDelayMs: 2500, sounds: true,
+    currency: 'zł', lifelines: ['fifty', 'audience', 'phone'], fffSeconds: 20, fffSingleSeconds: 12, fffRevealMs: 6000,
+    audienceSeconds: 20, phoneSeconds: 30, audienceLive: true, revealDelayMs: 2500, suspenseByLevel: true, sounds: true,
   };
   const LIFELINE_NAMES = { fifty: '50:50', audience: 'Pytanie do publiczności', phone: 'Telefon do przyjaciela' };
   const PHASES = {
@@ -205,7 +205,7 @@
         route();
       },
     },
-    h('img', { src: '/assets/logo.svg', alt: 'Droga do Miliona', class: 'login-logo', width: '320', height: '60' }),
+    h('img', { src: '/assets/logo.svg', alt: 'Droga do Miliona', class: 'login-logo' }),
     h('h1', { class: 'login-title', tabindex: '-1', text: 'Panel organizatora' }),
     h('p', { class: 'muted', text: 'Tu przygotujesz pytania i utworzysz grę z linkiem dla prowadzącego.' }),
     msg,
@@ -354,6 +354,43 @@
     const q = (v) => (/[;"\r\n]/.test(v) ? '"' + v.replace(/"/g, '""') + '"' : v);
     download('szablon-pytan.csv', '﻿' + rows.map((r) => r.map(q).join(';')).join('\r\n') + '\r\n', 'text/csv;charset=utf-8');
   }
+
+  // ---------- Szacunek: na ilu graczy wystarczy zestaw ----------
+  // Szczebel r z n → poziom round(1 + (r−1)·11/(n−1)) (PROTOKOL 10.3); brak pytań → najbliższy poziom.
+  function stepLevel(r, n) { return n <= 1 ? 1 : Math.round(1 + (r - 1) * (LEVELS - 1) / (n - 1)); }
+  function nearestLevel(counts, L) {
+    for (let d = 0; d < LEVELS; d++) {
+      if (counts[L - 1 - d] > 0) return L - d;
+      if (counts[L - 1 + d] > 0) return L + d;
+    }
+    return null;
+  }
+  // → { players, weak: [poziomy, które ograniczają] }
+  function estimatePlayers(counts, n) {
+    const total = counts.reduce((a, b) => a + b, 0);
+    if (!total || n < 1) return { players: 0, weak: [] };
+    const need = {};
+    for (let r = 1; r <= n; r++) {
+      const L = nearestLevel(counts, stepLevel(r, n));
+      need[L] = (need[L] || 0) + 1;
+    }
+    const caps = Object.keys(need).map((L) => ({ L: Number(L), cap: Math.floor(counts[L - 1] / need[L]) }));
+    const byTotal = Math.floor(total / n);
+    const players = Math.min(byTotal, ...caps.map((c) => c.cap));
+    const weak = caps.filter((c) => c.cap === players && c.cap < byTotal).map((c) => c.L).sort((a, b) => a - b);
+    return { players, weak };
+  }
+  function capacityNode(counts, n) {
+    const est = estimatePlayers(counts, n);
+    const txt = 'Zestaw wystarczy na ok. ' + countText(est.players, 'gracza', 'graczy', 'graczy') + ' bez powtórek pytań (drabinka: ' +
+      countText(n, 'szczebel', 'szczeble', 'szczebli') + ').';
+    const low = est.players < 3;
+    return h('p', { class: 'capacity' + (low ? ' warn' : ''), role: low ? 'alert' : null },
+      h('span', { text: (low ? '⚠ ' : '') + txt }),
+      low ? h('span', { text: ' To mało na lekcję – dodaj pytania' + (est.weak.length ? ', zwłaszcza na ' + (est.weak.length === 1 ? 'poziomie ' : 'poziomach ') + est.weak.join(', ') : ' na wszystkich poziomach') + '.' }) : null,
+      h('span', { class: 'capacity__note', text: ' Liczone tak, jakby każdy gracz doszedł do końca drabinki – w praktyce zwykle starczy na więcej.' }));
+  }
+  const ladderLength = () => loadGameConfig().ladder.length;
 
   // ---------- Edytor zestawu ----------
   const objIds = new WeakMap();
@@ -661,6 +698,7 @@
     const info = h('div', { class: 'card ed-info' },
       h('p', null, h('strong', { text: qCount(ed.questions.length) }), ' · ', h('strong', { text: fCount(ed.fff.length) }), ' · ',
         ready ? h('span', { class: 'ok', text: 'zestaw gotowy do gry ✓' }) : h('span', { class: 'warn', text: 'do gry potrzeba co najmniej 12 pytań i 1 eliminacji' })),
+      ed.questions.length ? capacityNode(byLevel.map((a) => a.length), ladderLength()) : null,
       emptyLevels.length ? h('p', { class: 'warn', text: 'Brak pytań na ' + (emptyLevels.length === 1 ? 'poziomie ' : 'poziomach ') + emptyLevels.join(', ') + ' – gra weźmie wtedy pytanie z najbliższego poziomu.' }) : null,
       h('nav', { class: 'lvl-jump', 'aria-label': 'Przejdź do poziomu' },
         byLevel.map((a, i) => h('button', { type: 'button', class: 'lvl-chip' + (a.length ? '' : ' is-empty'), onclick: () => scrollToId('lvl-' + (i + 1)), 'aria-label': 'Poziom ' + (i + 1) + ': ' + qCount(a.length) },
@@ -792,9 +830,16 @@
       setSel.append(h('option', { value: s.id, disabled: s.locked || tooSmall, selected: s.id === preselect && !s.locked && !tooSmall,
         text: s.name + ' (' + qCount(s.questionCount) + ', ' + fCount(s.fffCount) + ')' + why }));
     }
+    const capBox = h('div', { 'aria-live': 'polite' });
+    function updateCapacity() {
+      const s = sets.find((x) => x.id === setSel.value);
+      capBox.replaceChildren(...(s && Array.isArray(s.levelCounts) ? [capacityNode(s.levelCounts, cfg.ladder.length)] : []));
+    }
+    setSel.addEventListener('change', updateCapacity);
     const setCard = h('section', { class: 'card ng-card', 'aria-labelledby': 'ng-set' },
       h('h2', { class: 'label', id: 'ng-set', text: '1. Zestaw pytań' }),
       field('Zestaw', setSel, { hint: 'Gra dostaje kopię zestawu; na czas gry zestaw jest zablokowany w edytorze.' }),
+      capBox,
       anyReady ? null : h('p', { class: 'warn', text: 'Żaden zestaw nie nadaje się do gry – potrzeba co najmniej 12 pytań i 1 eliminacji.' }));
 
     // Drabinka
@@ -830,6 +875,7 @@
         if (!Number.isInteger(s.amount) || s.amount < 1) bad.push('szczebel ' + (i + 1) + ': kwota musi być dodatnią liczbą całkowitą');
         else if (i > 0 && s.amount <= cfg.ladder[i - 1].amount) bad.push('szczebel ' + (i + 1) + ': kwota musi być większa niż niżej');
       });
+      updateCapacity();
       ladderMsg.replaceChildren(...(bad.length ? [h('p', { class: 'err', text: 'Popraw drabinkę – ' + bad.join('; ') + '.' })] : []));
       return bad.length === 0;
     }
@@ -860,6 +906,9 @@
       }));
     const num = (v, min, max, step) => h('input', { type: 'number', min: String(min), max: String(max), step: String(step || 1), value: String(v), inputmode: 'decimal', class: 'w-short' });
     const fffIn = num(st.fffSeconds, 5, 120);
+    const fffSingleIn = num(st.fffSingleSeconds, 5, 60);
+    const fffRevealIn = num(st.fffRevealMs / 1000, 2, 15, 0.5);
+    const suspenseCb = h('input', { type: 'checkbox', checked: st.suspenseByLevel !== false });
     const audIn = num(st.audienceSeconds, 5, 120);
     const phoneIn = num(st.phoneSeconds, 10, 180);
     const revealIn = num(st.revealDelayMs / 1000, 0, 10, 0.5);
@@ -869,11 +918,14 @@
       h('h2', { class: 'label', id: 'ng-set2', text: '3. Ustawienia' }),
       lifeBox,
       h('div', { class: 'num-grid' },
-        field('Czas eliminacji (s)', fffIn),
+        field('Eliminacje „ułóż w kolejności” (s)', fffIn),
+        field('Eliminacje „jedna odpowiedź” (s)', fffSingleIn),
+        field('Wyniki eliminacji na telefonach po (s)', fffRevealIn, { hint: 'Tyle sekund po zamknięciu eliminacji telefony pokażą wyniki – wcześniej projektor zdąży ogłosić zwycięzcę.' }),
         field('Głosowanie publiczności (s)', audIn),
         field('Telefon do przyjaciela (s)', phoneIn),
         field('Suspens przed wynikiem (s)', revealIn, { hint: 'Pauza między „Odkryj” a pokazaniem wyniku.' })),
       h('div', { class: 'checks' },
+        h('label', { class: 'check' }, suspenseCb, h('span', null, 'Suspens rośnie z kwotą', h('span', { class: 'check__hint', text: ' – krócej na początku drabinki, dłużej przy najwyższych kwotach' }))),
         h('label', { class: 'check' }, liveCb, h('span', { text: 'Słupki publiczności rosną na żywo na projektorze' })),
         h('label', { class: 'check' }, soundCb, h('span', { text: 'Dźwięki na projektorze' }))));
 
@@ -890,6 +942,9 @@
           currency: currencyInput.value.trim(),
           lifelines: Object.keys(lifeInputs).filter((k) => lifeInputs[k].checked),
           fffSeconds: Math.round(Number(fffIn.value)),
+          fffSingleSeconds: Math.round(Number(fffSingleIn.value)),
+          fffRevealMs: Math.round(Number(fffRevealIn.value) * 1000),
+          suspenseByLevel: suspenseCb.checked,
           audienceSeconds: Math.round(Number(audIn.value)),
           phoneSeconds: Math.round(Number(phoneIn.value)),
           revealDelayMs: Math.round(Number(revealIn.value) * 1000),
@@ -1064,7 +1119,7 @@
           const usedText = Array.isArray(used) ? used.map((k) => LIFELINE_NAMES[k] || k).join(', ')
             : (used && typeof used === 'object' ? Object.keys(used).filter((k) => used[k] === 'used').map((k) => LIFELINE_NAMES[k] || k).join(', ') : '');
           return h('tr', null, h('td', { text: String(i + 1) }), h('td', { text: name }),
-            h('td', { class: 'money', text: amount !== undefined && amount !== null ? M.fmt.money(amount, (g.settings && g.settings.currency) || '') : '—' }),
+            h('td', { class: 'money', text: amount !== undefined && amount !== null ? M.fmt.money(amount, g.currency || '') : '—' }),
             h('td', { text: REASONS[reason] || reason || (rd.level ? 'szczebel ' + rd.level : '—') }),
             h('td', { text: usedText || '—' }));
         })))) : h('p', { class: 'muted', text: 'Nie rozegrano jeszcze żadnej rundy.' })));

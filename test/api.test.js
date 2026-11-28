@@ -25,16 +25,17 @@ function fakeGames(db) {
       const id = db.newId('g');
       const pin = String(100000 + calls.length);
       const hostToken = 'host-' + id;
-      db.games.insert({ id, ownerId: opts.ownerId, setId: opts.setId, pin, hostTokenHash: db.sha256(hostToken), config: { ladder: opts.ladder, settings: opts.settings, set: { name: set.name } } });
+      db.games.insert({ id, ownerId: opts.ownerId, setId: opts.setId, pin, hostTokenHash: db.sha256(hostToken), config: { ladder: opts.ladder, settings: opts.settings, setName: set.name } });
       db.sets.lock(opts.setId, id);
       return { id, pin, hostToken };
     },
     end(id) { calls.push(['end', id]); db.games.end(id, null); db.sets.unlockByGame(id); },
-    regenerateHostToken(id) { calls.push(['regen', id]); return 'nowy-' + id; },
+    // jak w games.js: null, gdy gry nie ma w pamięci
+    regenerateHostToken(id) { calls.push(['regen', id]); if (fail === 'REGEN_NULL') { fail = null; return null; } return 'nowy-' + id; },
     summary(id) {
       const g = db.games.get(id);
       if (!g) return null;
-      return { id, pin: g.pin, status: g.status, phase: 'LOBBY', players: 3, rounds: [{ name: 'Ola', amount: 1000, reason: 'wrong' }], createdAt: g.createdAt };
+      return { id, pin: g.pin, status: g.status, phase: 'LOBBY', players: 3, rounds: [{ name: 'Ola', amount: 1000, reason: 'wrong' }], createdAt: g.createdAt, ownerId: g.ownerId, setId: g.setId };
     },
   };
 }
@@ -61,8 +62,10 @@ async function startApp({ games = 'fake', config = {} } = {}) {
 
 function makeClient(base) {
   let cookie = '';
+  // Jak przeglądarka: zapytania zmieniające dane niosą Origin (null w headers = bez Origin).
   async function req(method, path, body, headers = {}) {
-    const h = { ...headers };
+    const h = method === 'GET' ? {} : { origin: base };
+    for (const [k, v] of Object.entries(headers)) { if (v === null) delete h[k]; else h[k] = v; }
     if (cookie) h.cookie = cookie;
     if (body !== undefined) h['content-type'] = 'application/json';
     const res = await fetch(base + path, { method, headers: h, body: body === undefined ? undefined : JSON.stringify(body) });
@@ -225,8 +228,9 @@ describe('zestawy: CRUD, właściciel, blokada', () => {
     const list = await c.get('/api/sets');
     assert.ok(Array.isArray(list.json));
     const item = list.json.find((s) => s.id === id);
-    assert.deepEqual(Object.keys(item).sort(), ['fffCount', 'id', 'locked', 'name', 'questionCount', 'updatedAt']);
+    assert.deepEqual(Object.keys(item).sort(), ['fffCount', 'id', 'levelCounts', 'locked', 'name', 'questionCount', 'updatedAt']);
     assert.equal(item.questionCount, 0);
+    assert.deepEqual(item.levelCounts, new Array(12).fill(0));
 
     const data = fullSet('Biologia 7b');
     data.questions[0].fiftyRemove = 'AD';
@@ -242,6 +246,9 @@ describe('zestawy: CRUD, właściciel, blokada', () => {
     assert.equal(put.json.questions[3].extra, undefined);
     assert.ok(put.json.questions.every((x) => x.id));
     assert.ok(put.json.fff[0].id);
+
+    const lc = (await c.get('/api/sets')).json.find((s) => s.id === id).levelCounts;
+    assert.deepEqual(lc, new Array(12).fill(1));
 
     const got = await c.get(`/api/sets/${id}`);
     assert.equal(got.status, 200);
@@ -316,9 +323,34 @@ describe('zestawy: CRUD, właściciel, blokada', () => {
     assert.equal((await c.get(`/api/sets/${id}`)).status, 200);
   });
 
-  test('zapytanie z obcej strony (Origin) → 403', async () => {
-    const r = await c.req('POST', '/api/sets', { name: 'X' }, { origin: 'https://zla-strona.example' });
-    assert.equal(r.status, 403);
+  test('CSRF: obcy Origin, Origin null i brak nagłówków → 403', async () => {
+    for (const headers of [
+      { origin: 'https://zla-strona.example' },
+      { origin: 'null' },
+      { origin: 'nie-adres' },
+      { origin: null },
+      { origin: null, 'sec-fetch-site': 'cross-site' },
+      { origin: null, 'sec-fetch-site': 'same-site' },
+    ]) {
+      const r = await c.req('POST', '/api/sets', { name: 'X' }, headers);
+      assert.equal(r.status, 403, JSON.stringify(headers));
+      assert.equal(r.json.error, 'FORBIDDEN');
+    }
+    for (const [m, p] of [['PUT', '/api/sets/x'], ['DELETE', '/api/sets/x'], ['POST', '/api/logout'], ['POST', '/api/login']]) {
+      assert.equal((await c.req(m, p, {}, { origin: 'https://zla-strona.example' })).status, 403, m + ' ' + p);
+    }
+    // sesja nadal ważna (logout z obcej strony nie zadziałał)
+    assert.equal((await c.get('/api/me')).status, 200);
+  });
+
+  test('CSRF: Sec-Fetch-Site same-origin bez Origin i Origin zgodny z PUBLIC_URL → przepuszczone', async () => {
+    const r = await c.req('POST', '/api/sets', { name: 'Bez Origin' }, { origin: null, 'sec-fetch-site': 'same-origin' });
+    assert.equal(r.status, 201);
+    // Origin = PUBLIC_URL (https://milion.test), choć Host to 127.0.0.1 – np. za proxy zmieniającym Host
+    const r2 = await c.req('POST', '/api/sets', { name: 'Za proxy' }, { origin: 'https://milion.test' });
+    assert.equal(r2.status, 201);
+    // GET nie wymaga nagłówków
+    assert.equal((await c.get('/api/sets')).status, 200);
   });
 });
 
@@ -486,6 +518,11 @@ describe('gry', () => {
     assert.equal(one.status, 200);
     assert.equal(one.json.phase, 'LOBBY');
     assert.equal(one.json.rounds[0].name, 'Ola');
+    assert.equal(one.json.players, 3);
+    assert.equal(one.json.currency, 'zł');
+    assert.equal(one.json.setName, 'Do gry');
+    assert.equal(one.json.ownerId, undefined);
+    assert.equal(list.json[0].players, 3);
 
     // cudza gra → 404
     assert.equal((await other.get(`/api/games/${r.json.id}`)).status, 404);
@@ -497,6 +534,11 @@ describe('gry', () => {
     const link = await c.post(`/api/games/${r.json.id}/host-link`);
     assert.equal(link.status, 200);
     assert.equal(link.json.hostUrl, `https://milion.test/host?t=nowy-${r.json.id}`);
+    // menedżer nie zna gry (null) → 400 GAME_ENDED
+    t.ctx.games.failNext('REGEN_NULL');
+    const gone = await c.post(`/api/games/${r.json.id}/host-link`);
+    assert.equal(gone.status, 400);
+    assert.equal(gone.json.error, 'GAME_ENDED');
 
     // koniec gry zdejmuje blokadę
     const end = await c.post(`/api/games/${r.json.id}/end`);
@@ -518,6 +560,17 @@ describe('gry', () => {
     assert.equal(call.settings.currency, 'pkt');
     assert.equal(call.settings.audienceSeconds, 20);
     assert.equal(call.settings.sounds, false);
+    await c.post(`/api/games/${r.json.id}/end`);
+  });
+
+  test('nowe ustawienia (PROTOKOL 10) docierają do ctx.games.create', async () => {
+    const settings = { fffSingleSeconds: 15, fffRevealMs: 4000, suspenseByLevel: false };
+    const r = await c.post('/api/games', { setId, settings });
+    assert.equal(r.status, 201, JSON.stringify(r.json));
+    const call = t.ctx.games.calls.filter((x) => x[0] === 'create').pop()[1];
+    assert.equal(call.settings.fffSingleSeconds, 15);
+    assert.equal(call.settings.fffRevealMs, 4000);
+    assert.equal(call.settings.suspenseByLevel, false);
     await c.post(`/api/games/${r.json.id}/end`);
   });
 
@@ -543,7 +596,7 @@ describe('gry', () => {
   });
 
   test('błędy z ctx.games (.code) mapowane na HTTP', async () => {
-    for (const [code, status] of [['SET_TOO_SMALL', 400], ['SET_NOT_FOUND', 404], ['SET_LOCKED', 423]]) {
+    for (const [code, status] of [['SET_TOO_SMALL', 400], ['SET_NOT_FOUND', 404], ['SET_LOCKED', 423], ['BAD_LADDER', 400], ['NO_PIN', 503], ['SHUTDOWN', 503]]) {
       t.ctx.games.failNext(code);
       const r = await c.post('/api/games', { setId });
       assert.equal(r.status, status);
