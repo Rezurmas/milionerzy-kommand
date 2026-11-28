@@ -39,8 +39,9 @@ function createServer(overrides = {}) {
   const server = http.createServer(app);
   const io = new Server(server, {
     serveClient: true,
-    pingInterval: 10000,
-    pingTimeout: 8000,
+    // Krótszy heartbeat: cicha utrata sieci wykrywana po ~10 s zamiast ~18 s.
+    pingInterval: 5000,
+    pingTimeout: 5000,
     maxHttpBufferSize: 1e6,
   });
 

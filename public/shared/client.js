@@ -17,17 +17,31 @@
   };
 
   // ---------- Czas serwera ----------
-  // offset = czas serwera − czas lokalny; mediana z ostatnich próbek o najmniejszym RTT.
+  // Liczymy na zegarze monotonicznym (performance.now): zmiana zegara urządzenia nie psuje liczników.
+  // offset = czas serwera − performance.now(); bierzemy próbkę z najmniejszym RTT spośród ostatnich 5.
+  const perf = (window.performance && typeof window.performance.now === 'function') ? window.performance : { now: function () { return Date.now(); } };
   const samples = [];
-  let offset = 0;
+  let offset = Date.now() - perf.now();
   function addSample(t0, server, t1) {
     const rtt = t1 - t0;
-    samples.push({ rtt, off: server - (t0 + rtt / 2) });
+    samples.push({ rtt: rtt, off: server - (t0 + rtt / 2) });
     if (samples.length > 5) samples.shift();
-    const sorted = samples.slice().sort((a, b) => a.off - b.off);
-    offset = sorted[Math.floor(sorted.length / 2)].off;
+    let best = samples[0];
+    for (let i = 1; i < samples.length; i++) if (samples[i].rtt < best.rtt) best = samples[i];
+    offset = best.off;
   }
-  function now() { return Date.now() + offset; }
+  function now() { return perf.now() + offset; }
+
+  // Losowy token (base64url, 22 znaki) – telefon wysyła go już przy pierwszym dołączeniu,
+  // żeby ponowiony join przy słabym zasięgu nie tworzył drugiego uczestnika.
+  function randomToken() {
+    const bytes = new Uint8Array(16);
+    if (window.crypto && window.crypto.getRandomValues) window.crypto.getRandomValues(bytes);
+    else for (let i = 0; i < bytes.length; i++) bytes[i] = Math.floor(Math.random() * 256);
+    let bin = '';
+    for (let i = 0; i < bytes.length; i++) bin += String.fromCharCode(bytes[i]);
+    return btoa(bin).replace(/\+/g, '-').replace(/\//g, '_').replace(/=+$/, '');
+  }
 
   // ---------- Formatowanie ----------
   const fmt = {
@@ -66,6 +80,9 @@
     const socket = io({ transports: ['websocket', 'polling'], reconnectionDelayMax: 4000 });
     let lastState = null;
     let syncTimer = null;
+    let pingFails = 0;
+    let weak = false;
+    let pendingToken = null; // token play wygenerowany, ale jeszcze niepotwierdzony przez serwer
 
     function emit(event, payload) {
       return new Promise(function (resolve) {
@@ -77,11 +94,24 @@
       });
     }
 
+    function setWeak(v) {
+      if (weak === v) return;
+      weak = v;
+      if (socket.connected) onStatus(v ? 'weak' : 'online');
+    }
+
     function syncTime() {
-      const t0 = Date.now();
-      socket.timeout(5000).emit('time:ping', { t: t0 }, function (err, res) {
-        if (err || !res || typeof res.server !== 'number') return;
-        addSample(t0, res.server, Date.now());
+      if (!socket.connected) return;
+      const t0 = perf.now();
+      socket.timeout(4000).emit('time:ping', { t: Date.now() }, function (err, res) {
+        if (err || !res || typeof res.server !== 'number') {
+          pingFails++;
+          if (pingFails >= 2) setWeak(true);
+          return;
+        }
+        pingFails = 0;
+        setWeak(false);
+        addSample(t0, res.server, perf.now());
       });
     }
 
@@ -90,8 +120,13 @@
       payload.role = role;
       const saved = store.get(tokenKey);
       if (saved && !payload.token) payload.token = saved;
+      if (role === 'play' && !payload.token && payload.name) {
+        if (!pendingToken) pendingToken = randomToken();
+        payload.token = pendingToken;
+      }
       return emit('join', payload).then(function (ack) {
-        if (ack && ack.ok && ack.token) store.set(tokenKey, ack.token);
+        if (ack && ack.ok && ack.token) { store.set(tokenKey, ack.token); pendingToken = null; }
+        if (ack && !ack.ok && ack.error !== 'TIMEOUT' && ack.error !== 'OFFLINE') pendingToken = null;
         if (ack && !ack.ok && (ack.error === 'BAD_TOKEN' || ack.error === 'GAME_ENDED')) store.del(tokenKey);
         onJoin(ack);
         return ack;
@@ -104,15 +139,21 @@
       setTimeout(syncTime, 400);
       setTimeout(syncTime, 1200);
       clearInterval(syncTimer);
-      syncTimer = setInterval(syncTime, 10000);
+      pingFails = 0; weak = false;
+      syncTimer = setInterval(syncTime, 5000);
       if (opts.autoJoin !== false) join();
     });
     socket.on('disconnect', function () { onStatus('offline'); clearInterval(syncTimer); });
+    // Zdarzenia przeglądarki: utrata sieci widoczna od razu, powrót – natychmiastowa próba połączenia.
+    window.addEventListener('offline', function () { onStatus('offline'); });
+    window.addEventListener('online', function () {
+      if (!socket.connected) { onStatus('connecting'); socket.connect(); } else syncTime();
+    });
     socket.io.on('reconnect_attempt', function () { onStatus('connecting'); });
 
     socket.on('state', function (state) {
       if (state && typeof state.serverNow === 'number' && samples.length === 0) {
-        offset = state.serverNow - Date.now();
+        offset = state.serverNow - perf.now();
       }
       lastState = state;
       onState(state);
@@ -126,6 +167,8 @@
     socket.on('rtt:ping', function (data, ack) { if (typeof ack === 'function') ack({ t: data && data.t }); });
 
     onStatus('connecting');
+    // Gdy zakładka wraca na wierzch – od razu odśwież czas (telefony usypiają timery w tle).
+    document.addEventListener('visibilitychange', function () { if (!document.hidden) syncTime(); });
 
     return {
       socket: socket,
