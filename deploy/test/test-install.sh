@@ -39,7 +39,7 @@ API_ENV=(-e "PORKBUN_API_BASE=http://host.docker.internal:$MOCK_PORT/api/json/v3
 
 echo "== 1. kreator: złe klucze, zajęty port 8443, domyślne wartości =="
 # odpowiedzi: domena, subdomena, złe klucze, dobre klucze, port zajęty 8443 -> domyślny, login, hasło, potwierdzenie
-feed "Domena główna" /tmp/million-t1.log '' '' badkey badsecret pk1_test sk1_test 8443 '' '' '' '' \
+feed "Domena główna" /tmp/million-t1.log '' '' badkey badsecret pk1_test sk1_test https 8443 '' '' '' '' \
   | docker exec -i "${API_ENV[@]}" "$CT" script -qec 'bash /src/install.sh' /dev/null > /tmp/million-t1.log 2>&1
 RC=$?
 chk "instalator zakończył się kodem 0 (rc=$RC)" test "$RC" -eq 0
@@ -87,6 +87,30 @@ feed "Zainstalować" /tmp/million-t2.log '' | docker exec -i "${API_ENV[@]}" "$C
 chk "ponowny przebieg kończy się kodem 0" test $? -eq 0
 [ "$BEFORE" = "$(dx cat /root/million-admin.txt)" ] && ok "hasło organizatora bez zmian" || bad "hasło organizatora zmienione"
 chk "ten sam port 8444 po ponownym uruchomieniu" dx bash -c 'ss -H -ltnp "sport = :8444" | grep -q caddy-million'
+
+echo "== 6. przełączenie na tryb HTTP (jak foto/mc, bez Caddy) =="
+docker exec "${API_ENV[@]}" -e MODE=http -e HTTPS_PORT=8080 -e YES=1 "$CT" bash /src/install.sh > /tmp/million-t3.log 2>&1
+chk "przełączenie na http kończy się kodem 0" test $? -eq 0
+chk "caddy-million wyłączony"                dx bash -c '! systemctl is-active --quiet caddy-million'
+chk "caddy-million nie startuje po restarcie" dx bash -c '! systemctl is-enabled --quiet caddy-million'
+chk "gra słucha na 0.0.0.0:8080"              dx bash -c 'ss -H -ltnp "sport = :8080" | grep -q "0.0.0.0:8080.*node"'
+chk "port 8444 (dawny caddy) zwolniony"       dx bash -c '! ss -H -ltn "sport = :8444" | grep -q .'
+chk "/health po http na porcie publicznym"    dx curl -fsS http://127.0.0.1:8080/health
+chk "PUBLIC_URL w app.env to http"            dx grep -q '^PUBLIC_URL=http://million.kleszyk.xyz:8080$' /etc/millionerzy/app.env
+chk "SECURE_COOKIES=0 w trybie http"          dx grep -q '^SECURE_COOKIES=0$' /etc/millionerzy/app.env
+HH=(-H "Origin: http://million.kleszyk.xyz:8080" -H "Host: million.kleszyk.xyz:8080" -H "Content-Type: application/json")
+HDR="$(dx curl -s -i "${HH[@]}" -d "{\"login\":\"admin\",\"password\":\"$PW\"}" http://127.0.0.1:8080/api/login)"
+echo "$HDR" | head -1 | grep -q " 200" && ok "logowanie po http (200)" || bad "logowanie po http: $(echo "$HDR" | head -1)"
+echo "$HDR" | grep -i '^set-cookie' | grep -qi secure && bad "ciasteczko ma flagę Secure w trybie http" || ok "ciasteczko bez flagi Secure (działa po http)"
+dx million-status | grep -q "Tryb:" && ok "million-status rozpoznaje tryb http" || bad "million-status nie rozpoznał trybu"
+dx bash -c 'kill -9 $(systemctl show -p MainPID --value millionerzy)'; sleep 5
+chk "tryb http: po kill -9 gra wstaje sama"   dx curl -fsS http://127.0.0.1:8080/health
+echo "== 7. i z powrotem na HTTPS =="
+docker exec "${API_ENV[@]}" -e MODE=https -e HTTPS_PORT=8443 -e YES=1 "$CT" bash /src/install.sh > /tmp/million-t4.log 2>&1
+chk "powrót na https kończy się kodem 0"      test $? -eq 0
+chk "caddy-million znów aktywny"              dx systemctl is-active --quiet caddy-million
+chk "app znów tylko na 127.0.0.1"             dx bash -c 'ss -H -ltn | grep -q "127.0.0.1:" && ! ss -H -ltn "sport = :8080" | grep -q "0.0.0.0:8080"'
+chk "Caddyfile ma dłuższe czekanie na propagację" dx grep -q 'propagation_timeout 10m' /etc/caddy-million/Caddyfile
 
 echo
 echo "WYNIK: $PASS ok, $FAIL błędów"

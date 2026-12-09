@@ -1,11 +1,19 @@
 # Instalacja na Proxmoxie jedną komendą
 
-Efekt: gra działa pod `https://million.TWOJA-DOMENA:PORT` (domena i port wybierasz w kreatorze), z certyfikatem Let's Encrypt.
+Efekt: gra działa pod `million.TWOJA-DOMENA:PORT` (domena, port i tryb wybierasz w kreatorze).
+
+## Dwa tryby
+| Tryb | Adres | Jak działa | Kiedy |
+|---|---|---|---|
+| `http` (domyślny w kreatorze) | `http://million.domena:8080` | gra słucha wprost na porcie, router przekierowuje port, **bez Caddy i bez certyfikatu** (tak jak strony `foto` i `mc`) | prosto i bez kombinowania; login organizatora idzie niezaszyfrowany, a projektor/tablet mogą się wygaszać (blokada ekranu wymaga HTTPS) |
+| `https` | `https://million.domena:8443` | Caddy + certyfikat Let's Encrypt przez DNS-01 w Porkbun | bezpieczniej; wymaga, żeby wystawienie certyfikatu przez API Porkbun się udało |
+
+Zmiana trybu w dowolnym momencie (zachowuje dane i hasło): `MODE=http bash <(curl -fsSL …/install.sh)` albo `MODE=https …`.
 Rekord A w Porkbun sam podąża za Twoim publicznym IP, a całość wstaje po restarcie serwera, routera albo kontenera.
 
 ## Jak to działa
 - Kontener LXC (Debian 13, nieuprzywilejowany) → Node.js 22 + gra (słucha tylko na `127.0.0.1`) + Caddy na jednym porcie HTTPS.
-- Certyfikat przez **DNS-01 w Porkbun** (Caddy z wtyczką `porkbun`), więc **porty 80 i 443 nie są potrzebne**. Wystarczy jeden wolny port TCP, domyślnie 8443.
+- Tryb `https`: certyfikat przez **DNS-01 w Porkbun** (Caddy z wtyczką `porkbun`), więc **porty 80 i 443 nie są potrzebne**. Wystarczy jeden wolny port TCP (domyślnie 8443). Tryb `http` nie używa Caddy w ogóle.
 - **DDNS**: `million-ddns` co 5 minut pyta Porkbun, jakie jest Twoje publiczne IPv4, porównuje je z rekordem A w Porkbun i **zmienia rekord tylko wtedy, gdy się różnią**.
   Po restarcie routera (nowe IP od operatora) rekord poprawia się sam w ciągu 5 minut, a po starcie kontenera po około 20 sekundach.
 - Pierwsza instalacja **nie nadpisze** istniejącego rekordu o tej nazwie z innym adresem (chroni np. `foto`/`mc`). Wymusisz to przez `FORCE_DNS=1`.
@@ -43,8 +51,9 @@ Kreator pyta (Enter = wartość w `[nawiasie]`):
 |---|---|
 | Domena główna (zarządzana w Porkbun) | `kleszyk.xyz` |
 | Subdomena gry | `million` |
+| Tryb: `http` lub `https` | `http` |
 | Porkbun API key / secret key (secret jest ukryty; od razu sprawdzane w Porkbun, przy błędzie pyta ponownie) | – |
-| Port HTTPS (sprawdza, czy wolny; to ten przekierujesz na routerze) | pierwszy wolny od `8443` |
+| Port gry (sprawdza, czy wolny; to ten przekierujesz na routerze) | pierwszy wolny od `8080` (http) / `8443` (https) |
 | Login i hasło organizatora (Enter przy haśle = losowe) | `admin` |
 
 Na końcu pokazuje podsumowanie i pyta „Zainstalować? [T/n]”. Potem robi 8 kroków: pakiety → konfiguracja → pierwsza aktualizacja DNS → Node 22 → kod gry → Caddy → usługi systemd → sprawdzenie.
@@ -90,8 +99,10 @@ journalctl -u million-ddns -n 20     # log aktualizacji IP
 |---|---|
 | „Porkbun odrzucił klucze” | zła para kluczy albo wyłączony API Access dla domeny |
 | „rekord A … już istnieje i wskazuje inny adres” | zabezpieczenie przed nadpisaniem; sprawdź subdomenę, a jeśli to ten rekord: `FORCE_DNS=1 bash <(curl …/install.sh)` |
+| Certyfikat się nie wystawia (`timed out waiting for record to fully propagate`) | przełącz na tryb http: `MODE=http bash <(curl …/install.sh)`; albo sprawdź w logu `journalctl -u caddy-million` |
 | Strona nie otwiera się z zewnątrz | przekierowanie portu na routerze; `million-status`; czy dostawca nie stosuje CGNAT (IP z Porkbun ≠ IP na routerze) |
-| `HTTPS lokal: … tlsv1 alert internal error` | certyfikat jeszcze niewystawiony: `journalctl -u caddy-million -n 50` |
+| `HTTPS lokal: … tlsv1 alert internal error` | certyfikat jeszcze niewystawiony: `journalctl -u caddy-million -n 50` (tylko tryb https) |
+| Po wejściu na gołe IP strony routera „Rejected request from RFC1918 IP…” | to router, nie gra; wchodź przez nazwę i port, np. `http://million.domena:8080`, a z zewnątrz testuj z telefonu na danych komórkowych (brak NAT loopback) |
 | Kontener zatrzymany celowo wstaje po ≤5 min | to watchdog hosta; na czas prac: `rm /etc/cron.d/millionerzy-watchdog` |
 
 ## Usunięcie

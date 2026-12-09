@@ -10,11 +10,13 @@
 #   1. instaluje pakiety i Node.js 22 (trixie ma tylko Node 20, a gra wymaga >= 22.13),
 #   2. pobiera grę z tego repo (git) i instaluje zależności,
 #   3. wybiera wolne porty (aplikacja tylko na 127.0.0.1, HTTPS na porcie, który podasz),
-#   4. instaluje Caddy z wtyczką Porkbun (certyfikat Let's Encrypt przez DNS-01 – port 80 niepotrzebny),
+#   4. (tryb https) instaluje Caddy z wtyczką Porkbun (certyfikat Let's Encrypt przez DNS-01 – port 80 niepotrzebny),
 #   5. ustawia automatyczną aktualizację rekordu A w Porkbun (co 5 min porównuje IP i zmienia tylko gdy trzeba),
 #   6. tworzy usługi systemd (autostart, restart po awarii, health-check, kopia bazy).
 #
-# Bez pytań (np. z automatu): podaj zmienne DOMAIN_ROOT SUBDOMAIN HTTPS_PORT ADMIN_LOGIN ADMIN_PASSWORD
+# Tryby: MODE=http  – bez certyfikatu, jak strony foto i mc (login organizatora idzie niezaszyfrowany);
+#        MODE=https – Caddy + Let's Encrypt przez DNS Porkbun. Zmiana trybu: uruchom instalator ponownie z MODE=...
+# Bez pytań (np. z automatu): podaj zmienne MODE DOMAIN_ROOT SUBDOMAIN HTTPS_PORT ADMIN_LOGIN ADMIN_PASSWORD
 #   PORKBUN_API_KEY PORKBUN_API_SECRET_KEY ACME_EMAIL YES=1. Inne: REPO_URL REPO_BRANCH FORCE_DNS=1.
 # Skrypt można uruchomić ponownie – zachowuje ustawienia, klucze i dane, a kod gry aktualizuje z GitHuba.
 set -Eeuo pipefail
@@ -114,12 +116,25 @@ while :; do
   PORKBUN_API_KEY=""; PORKBUN_API_SECRET_KEY=""
 done
 
-# Port HTTPS: wolny w kontenerze; to na niego robisz przekierowanie na routerze.
+# Tryb: http = bez certyfikatu (jak strony foto i mc), https = Caddy + Let's Encrypt (DNS-01 Porkbun).
+MODE="${MODE:-}"
+if [ "$HAD_ENV" = 1 ] && [ -z "$MODE" ]; then MODE=https; fi   # instalacje sprzed trybów były https
+if [ -z "$MODE" ]; then
+  out ""
+  out "  Tryb dostępu:"
+  out "    http  = bez certyfikatu, tak jak Twoje strony foto i mc (proste, ale login organizatora idzie niezaszyfrowany)"
+  out "    https = Caddy + certyfikat Let's Encrypt przez DNS Porkbun (bezpieczniej, wymaga działającego DNS-01)"
+fi
+ask MODE "Tryb (http / https)" "http" plain '^(http|https)$' "Wpisz http albo https."
+[[ "$MODE" =~ ^(http|https)$ ]] || die "MODE musi być http albo https."
+if [ "$MODE" = http ]; then OWNER=node; DEF_PORT=8080; else OWNER=caddy-million; DEF_PORT=8443; fi
+
+# Port publiczny: wolny w kontenerze; to na niego robisz przekierowanie na routerze.
 while :; do
-  sug="$(pick_port 8443 caddy-million)"
-  ask HTTPS_PORT "Port HTTPS gry (ten przekierujesz na routerze, TCP)" "$sug" plain '^[0-9]{1,5}$' "Podaj numer portu (1-65535)."
+  sug="$(pick_port "$DEF_PORT" "$OWNER")"
+  ask HTTPS_PORT "Port gry (ten przekierujesz na routerze, TCP)" "$sug" plain '^[0-9]{1,5}$' "Podaj numer portu (1-65535)."
   if ! [[ "$HTTPS_PORT" =~ ^[0-9]+$ ]] || [ "$HTTPS_PORT" -lt 1 ] || [ "$HTTPS_PORT" -gt 65535 ]; then out "   Port musi być z zakresu 1-65535."; HTTPS_PORT=""; [ "$TTY_OK" -eq 1 ] || die "Zły port."; continue; fi
-  if port_busy "$HTTPS_PORT" caddy-million; then
+  if port_busy "$HTTPS_PORT" "$OWNER"; then
     out "   Port $HTTPS_PORT jest zajęty w tym kontenerze."
     HTTPS_PORT=""; [ "$TTY_OK" -eq 1 ] || { HTTPS_PORT="$sug"; out "   Używam $sug."; break; }
     continue
@@ -140,16 +155,22 @@ fi
 MILLION_HOST="${SUBDOMAIN}.${DOMAIN_ROOT}"
 
 # --- porty ---
-WANT_APP="${APP_PORT:-3000}"
-APP_PORT="$(pick_port "$WANT_APP" node)"
-[ "$APP_PORT" != "$HTTPS_PORT" ] || APP_PORT="$(pick_port $((APP_PORT + 1)) node)"
-if [ "$HTTPS_PORT" = 443 ]; then PUBLIC_URL="https://$MILLION_HOST"; else PUBLIC_URL="https://$MILLION_HOST:$HTTPS_PORT"; fi
+if [ "$MODE" = http ]; then
+  APP_PORT="$HTTPS_PORT"   # bez proxy: gra słucha wprost na porcie publicznym
+  if [ "$HTTPS_PORT" = 80 ]; then PUBLIC_URL="http://$MILLION_HOST"; else PUBLIC_URL="http://$MILLION_HOST:$HTTPS_PORT"; fi
+else
+  WANT_APP="${APP_PORT:-3000}"
+  APP_PORT="$(pick_port "$WANT_APP" node)"
+  [ "$APP_PORT" != "$HTTPS_PORT" ] || APP_PORT="$(pick_port $((APP_PORT + 1)) node)"
+  if [ "$HTTPS_PORT" = 443 ]; then PUBLIC_URL="https://$MILLION_HOST"; else PUBLIC_URL="https://$MILLION_HOST:$HTTPS_PORT"; fi
+fi
 
 out ""
 out "  Podsumowanie:"
 out "    adres gry:            $PUBLIC_URL"
-out "    port HTTPS (router):  TCP $HTTPS_PORT -> ten kontener"
-out "    aplikacja (lokalnie): 127.0.0.1:$APP_PORT"
+out "    tryb:                 $MODE"
+out "    port (router):        TCP $HTTPS_PORT -> ten kontener"
+if [ "$MODE" = https ]; then out "    aplikacja (lokalnie): 127.0.0.1:$APP_PORT"; else out "    UWAGA: w trybie http login i hasło organizatora idą niezaszyfrowane."; fi
 out "    rekord DNS:           A $MILLION_HOST (aktualizowany automatycznie w Porkbun)"
 [ -f "$DATA_DIR/app.db" ] || out "    organizator:          $ADMIN_LOGIN ($( [ -n "$ADMIN_PASSWORD" ] && echo 'hasło podane' || echo 'hasło zostanie wygenerowane' ))"
 out ""
@@ -165,6 +186,7 @@ cat > "$MILLION_ENV" <<EOF
 DOMAIN_ROOT=$DOMAIN_ROOT
 SUBDOMAIN=$SUBDOMAIN
 MILLION_HOST=$MILLION_HOST
+MODE=$MODE
 HTTPS_PORT=$HTTPS_PORT
 APP_PORT=$APP_PORT
 PUBLIC_URL=$PUBLIC_URL
@@ -260,13 +282,18 @@ cat > /usr/local/sbin/million-status <<'EOF'
 # Szybki przegląd: usługi, porty, rekord DNS, certyfikat.
 . /etc/millionerzy/million.env
 echo "Adres gry:  $PUBLIC_URL   (admin: $PUBLIC_URL/admin)"
-for u in millionerzy caddy-million million-ddns.timer million-health.timer million-backup.timer; do
+UNITS="millionerzy million-ddns.timer million-health.timer million-backup.timer"; [ "${MODE:-https}" = https ] && UNITS="millionerzy caddy-million million-ddns.timer million-health.timer million-backup.timer"
+for u in $UNITS; do
   printf '%-22s %s\n' "$u" "$(systemctl is-active "$u")"
 done
 echo "Aplikacja:  $(curl -fsS --max-time 5 "http://127.0.0.1:$APP_PORT/health" 2>&1 || echo 'NIE ODPOWIADA')"
 echo "DNS:        $MILLION_HOST -> $(getent ahostsv4 "$MILLION_HOST" | awk 'NR==1{print $1}')   (IP kontenera w sieci publicznej: $(curl -4 -fsS --max-time 8 https://api.porkbun.com/api/json/v3/ip 2>/dev/null | jq -r .yourIp 2>/dev/null))"
-HTTPS_OUT="$(curl -fsS --max-time 8 --resolve "$MILLION_HOST:$HTTPS_PORT:127.0.0.1" "https://$MILLION_HOST:$HTTPS_PORT/health" 2>&1)" || HTTPS_OUT="BŁĄD (brak certyfikatu/połączenia): $HTTPS_OUT"
-echo "HTTPS lokal: ${HTTPS_OUT:0:200}"
+if [ "${MODE:-https}" = https ]; then
+  HTTPS_OUT="$(curl -fsS --max-time 8 --resolve "$MILLION_HOST:$HTTPS_PORT:127.0.0.1" "https://$MILLION_HOST:$HTTPS_PORT/health" 2>&1)" || HTTPS_OUT="BŁĄD (brak certyfikatu/połączenia): $HTTPS_OUT"
+  echo "HTTPS lokal: ${HTTPS_OUT:0:200}"
+else
+  echo "Tryb:       http (bez certyfikatu), port $HTTPS_PORT"
+fi
 echo "Ostatnie DDNS:"; journalctl -u million-ddns.service -n 3 --no-pager -o cat 2>/dev/null
 EOF
 chmod 755 /usr/local/sbin/million-*
@@ -318,12 +345,11 @@ fi
 umask 077
 {
   echo "NODE_ENV=production"
-  echo "HOST=127.0.0.1"
+  if [ "$MODE" = http ]; then echo "HOST=0.0.0.0"; else echo "HOST=127.0.0.1"; fi
   echo "PORT=$APP_PORT"
   echo "DATA_DIR=$DATA_DIR"
   echo "PUBLIC_URL=$PUBLIC_URL"
-  echo "TRUST_PROXY=1"
-  echo "SECURE_COOKIES=1"
+  if [ "$MODE" = http ]; then echo "TRUST_PROXY=0"; echo "SECURE_COOKIES=0"; else echo "TRUST_PROXY=1"; echo "SECURE_COOKIES=1"; fi
   echo "ADMIN_LOGIN=$ADMIN_LOGIN"
   # hasło tylko przy pierwszej instalacji (tworzy konto); później nie leży w konfiguracji
   if [ "$FIRST_RUN" -eq 1 ] && [ -n "$ADMIN_PASSWORD" ]; then echo "ADMIN_PASSWORD=$ADMIN_PASSWORD"; fi
@@ -334,9 +360,10 @@ fi
 chmod 600 "$APP_ENV"
 umask 022
 
-# --- 6. Caddy z wtyczką Porkbun ---
-step "6/8 Caddy (HTTPS przez DNS-01 Porkbun)"
+# --- 6. Caddy z wtyczką Porkbun (tylko tryb https) ---
 CADDY=/usr/local/bin/caddy-million
+if [ "$MODE" = https ]; then
+step "6/8 Caddy (HTTPS przez DNS-01 Porkbun)"
 if ! { [ -x "$CADDY" ] && "$CADDY" list-modules 2>/dev/null | grep -q '^dns.providers.porkbun$'; }; then
   curl -fsSL "https://caddyserver.com/api/download?os=linux&arch=${GO_ARCH}&p=github.com/caddy-dns/porkbun" -o "$CADDY.new"
   chmod 755 "$CADDY.new"; mv "$CADDY.new" "$CADDY"
@@ -363,6 +390,8 @@ mkdir -p /etc/caddy-million
 			api_secret_key {env.PORKBUN_API_SECRET_KEY}
 		}
 		resolvers 1.1.1.1 9.9.9.9
+		propagation_delay 90s
+		propagation_timeout 10m
 	}
 	encode zstd gzip
 	reverse_proxy 127.0.0.1:{$APP_PORT}
@@ -375,6 +404,9 @@ CADDYEOF
 } > /etc/caddy-million/Caddyfile
 if ! VAL="$(set -a; . "$MILLION_ENV"; set +a; "$CADDY" validate --config /etc/caddy-million/Caddyfile --adapter caddyfile 2>&1)"; then
   echo "$VAL" >&2; die "Caddyfile nie przechodzi walidacji."
+fi
+else
+  step "6/8 Caddy – pominięty (tryb http)"
 fi
 
 # --- 7. systemd ---
@@ -400,6 +432,7 @@ PrivateTmp=true
 [Install]
 WantedBy=multi-user.target
 EOF
+if [ "$MODE" = https ]; then
 cat > /etc/systemd/system/caddy-million.service <<EOF
 [Unit]
 Description=Caddy (HTTPS dla gry, DNS-01 Porkbun)
@@ -424,6 +457,7 @@ PrivateTmp=true
 [Install]
 WantedBy=multi-user.target
 EOF
+fi
 cat > /etc/systemd/system/million-ddns.service <<EOF
 [Unit]
 Description=Aktualizacja rekordu A w Porkbun (publiczne IP kontenera)
@@ -488,9 +522,14 @@ Persistent=true
 WantedBy=timers.target
 EOF
 systemctl daemon-reload
-systemctl enable millionerzy.service caddy-million.service million-ddns.timer million-health.timer million-backup.timer >/dev/null 2>&1
+if [ "$MODE" = https ]; then
+  systemctl enable caddy-million.service >/dev/null 2>&1
+else   # przełączenie z https na http: wyłącz Caddy
+  systemctl disable --now caddy-million.service >/dev/null 2>&1 || true
+fi
+systemctl enable millionerzy.service million-ddns.timer million-health.timer million-backup.timer >/dev/null 2>&1
 systemctl restart millionerzy.service
-systemctl restart caddy-million.service
+if [ "$MODE" = https ]; then systemctl restart caddy-million.service; fi
 systemctl start million-ddns.timer million-health.timer million-backup.timer
 
 # --- 8. sprawdzenie ---
@@ -502,7 +541,11 @@ for _ in $(seq 1 30); do
 done
 [ "$ok" -eq 1 ] || { journalctl -u millionerzy -n 30 --no-pager; die "Aplikacja nie odpowiada na /health."; }
 echo "   aplikacja: OK ($(curl -fsS "http://127.0.0.1:$APP_PORT/health"))"
-ss -H -ltn "sport = :$HTTPS_PORT" | grep -q . && echo "   Caddy nasłuchuje na porcie $HTTPS_PORT" || die "Caddy nie nasłuchuje na $HTTPS_PORT (journalctl -u caddy-million)."
+if [ "$MODE" = https ]; then
+  ss -H -ltn "sport = :$HTTPS_PORT" | grep -q . && echo "   Caddy nasłuchuje na porcie $HTTPS_PORT" || die "Caddy nie nasłuchuje na $HTTPS_PORT (journalctl -u caddy-million)."
+else
+  ss -H -ltn "sport = :$HTTPS_PORT" | grep -q . && echo "   gra nasłuchuje na porcie $HTTPS_PORT (http, bez certyfikatu)" || die "Gra nie nasłuchuje na $HTTPS_PORT."
+fi
 
 # Hasło organizatora: zapisz do pliku i usuń z konfiguracji, żeby nie leżało w niej na stałe.
 if [ "$FIRST_RUN" -eq 1 ]; then
@@ -520,9 +563,9 @@ if [ "$FIRST_RUN" -eq 1 ]; then
 fi
 
 CERT_OK=0
-if [ "$SKIP_CERT_WAIT" != 1 ]; then
-  echo "   czekam na certyfikat Let's Encrypt (DNS-01, do 3 min)…"
-  for _ in $(seq 1 36); do
+if [ "$MODE" = https ] && [ "$SKIP_CERT_WAIT" != 1 ]; then
+  echo "   czekam na certyfikat Let's Encrypt (DNS-01, do 6 min)…"
+  for _ in $(seq 1 72); do
     if curl -fsS --max-time 5 --resolve "$MILLION_HOST:$HTTPS_PORT:127.0.0.1" "https://$MILLION_HOST:$HTTPS_PORT/health" >/dev/null 2>&1; then CERT_OK=1; break; fi
     sleep 5
   done
@@ -543,11 +586,12 @@ $( [ "$FIRST_RUN" -eq 1 ] && printf 'Login / hasło:    %s / %s   (zapisane w /r
 
 NA ROUTERZE przekieruj port TCP $HTTPS_PORT (zewnętrzny) -> $IP_LOCAL:$HTTPS_PORT (ten kontener).
 Port 80 i UDP nie są potrzebne.
+$( [ "$MODE" = http ] && echo "Tryb http: bez certyfikatu, login organizatora idzie niezaszyfrowany. Na HTTPS: MODE=https bash <(curl -fsSL https://raw.githubusercontent.com/Rezurmas/milionerzy-kommand/main/install.sh)" )
 
 Przydatne polecenia (w kontenerze):
   million-status                         # podsumowanie
   journalctl -u millionerzy -f           # log gry
-  journalctl -u caddy-million -f         # log HTTPS / certyfikatu
+  journalctl -u caddy-million -f         # log HTTPS / certyfikatu (tryb https)
   journalctl -u million-ddns -n 20       # log aktualizacji IP w Porkbun
   million-update                         # aktualizacja gry z GitHuba
   million-passwd admin nowehaslo123      # zmiana hasła organizatora
