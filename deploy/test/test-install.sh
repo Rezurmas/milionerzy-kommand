@@ -102,7 +102,7 @@ HH=(-H "Origin: http://million.kleszyk.xyz:8080" -H "Host: million.kleszyk.xyz:8
 HDR="$(dx curl -s -i "${HH[@]}" -d "{\"login\":\"admin\",\"password\":\"$PW\"}" http://127.0.0.1:8080/api/login)"
 echo "$HDR" | head -1 | grep -q " 200" && ok "logowanie po http (200)" || bad "logowanie po http: $(echo "$HDR" | head -1)"
 echo "$HDR" | grep -i '^set-cookie' | grep -qi secure && bad "ciasteczko ma flagę Secure w trybie http" || ok "ciasteczko bez flagi Secure (działa po http)"
-dx million-status | grep -q "Tryb:" && ok "million-status rozpoznaje tryb http" || bad "million-status nie rozpoznał trybu"
+ST="$(dx million-status 2>&1)"; echo "$ST" | grep -q "Tryb:" && ok "million-status rozpoznaje tryb http" || bad "million-status nie rozpoznał trybu: $ST"
 dx bash -c 'kill -9 $(systemctl show -p MainPID --value millionerzy)'; sleep 5
 chk "tryb http: po kill -9 gra wstaje sama"   dx curl -fsS http://127.0.0.1:8080/health
 echo "== 7. i z powrotem na HTTPS =="
