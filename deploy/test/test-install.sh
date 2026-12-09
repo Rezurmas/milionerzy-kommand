@@ -25,10 +25,10 @@ docker rm -f "$CT" >/dev/null 2>&1
 docker run -d --name "$CT" --privileged --cgroupns=host --add-host=host.docker.internal:host-gateway "$IMG" >/dev/null
 sleep 6
 docker cp "$REPO/." "$CT:/src"
-dx git config --global --add safe.directory '*'
-dx bash -c 'cd /src && git reset -q --hard HEAD'   # tylko zacommitowany stan
 # zajęty port 8443 (socat) – kreator ma to wykryć
 dx bash -c 'DEBIAN_FRONTEND=noninteractive apt-get update -qq && apt-get install -y -qq socat git >/dev/null && (nohup socat TCP-LISTEN:8443,fork,reuseaddr - >/dev/null 2>&1 &) ; sleep 1'
+dx git config --global --add safe.directory '*'
+dx bash -c 'cd /src && git reset -q --hard HEAD'   # tylko zacommitowany stan
 
 # Odpowiedzi wysyłane DOPIERO po pojawieniu się pytania (apt czyści bufor terminala, więc podanie z góry by zginęło).
 feed() { local marker="$1" log="$2"; shift 2
