@@ -16,6 +16,7 @@ function send(res, obj, code = 200) {
 http.createServer((req, res) => {
   const url = new URL(req.url, 'http://x');
   if (url.pathname === '/__setip') { yourIp = url.searchParams.get('ip'); return send(res, { yourIp }); }
+  if (url.pathname === '/__reset') { records.length = 0; nextId = 1; yourIp = '203.0.113.7'; return send(res, { reset: true }); }
   if (url.pathname === '/__state') return send(res, { yourIp, records });
   let body = '';
   req.on('data', (c) => (body += c));

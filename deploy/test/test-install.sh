@@ -20,7 +20,7 @@ echo "== przygotowanie =="
 git -C "$REPO" diff --quiet && git -C "$REPO" diff --cached --quiet || echo "  UWAGA: niezacommitowane zmiany nie są testowane (kontener klonuje HEAD)"
 docker build -q -f "$HERE/Dockerfile.systemd" -t "$IMG" "$HERE" >/dev/null || { echo "build obrazu nie powiódł się"; exit 2; }
 node "$HERE/mock-porkbun.js" "$MOCK_PORT" >/dev/null 2>&1 & MOCK_PID=$!
-sleep 1; setip 203.0.113.7
+sleep 1; curl -s "http://localhost:$MOCK_PORT/__reset" | grep -q reset || { echo "atrapa Porkbun na porcie $MOCK_PORT nie odpowiada na /__reset (zajęty port przez inny proces?)"; exit 2; }
 docker rm -f "$CT" >/dev/null 2>&1
 docker run -d --name "$CT" --privileged --cgroupns=host --add-host=host.docker.internal:host-gateway "$IMG" >/dev/null
 sleep 6
