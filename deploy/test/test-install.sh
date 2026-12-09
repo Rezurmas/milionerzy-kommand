@@ -4,7 +4,7 @@
 # Testuje ZACOMMITOWANY stan repo (klonuje go w kontenerze). Internet jest potrzebny (apt, nodejs.org, caddyserver.com).
 set -uo pipefail
 export MSYS_NO_PATHCONV=1
-HERE="$(cd "$(dirname "$0")" && pwd)"; REPO="$(cd "$HERE/../.." && pwd)"
+HERE="$(cd "$(dirname "$0")" && { pwd -W 2>/dev/null || pwd; })"; REPO="$(cd "$HERE/../.." && { pwd -W 2>/dev/null || pwd; })"   # pwd -W: ścieżki w stylu C:/ dla Dockera na Windows
 IMG=million-test-trixie; CT=million-t1; MOCK_PORT=${MOCK_PORT:-18080}
 PASS=0; FAIL=0
 ok()   { echo "  PASS  $*"; PASS=$((PASS+1)); }
