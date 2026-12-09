@@ -30,11 +30,16 @@ dx bash -c 'cd /src && git reset -q --hard HEAD'   # tylko zacommitowany stan
 # zajęty port 8443 (socat) – kreator ma to wykryć
 dx bash -c 'DEBIAN_FRONTEND=noninteractive apt-get update -qq && apt-get install -y -qq socat git >/dev/null && (nohup socat TCP-LISTEN:8443,fork,reuseaddr - >/dev/null 2>&1 &) ; sleep 1'
 
+# Odpowiedzi wysyłane DOPIERO po pojawieniu się pytania (apt czyści bufor terminala, więc podanie z góry by zginęło).
+feed() { local marker="$1" log="$2"; shift 2
+  until grep -q "$marker" "$log" 2>/dev/null; do sleep 1; done
+  for l in "$@"; do printf '%s\n' "$l"; sleep 2; done; }
+: > /tmp/million-t1.log
 API_ENV=(-e "PORKBUN_API_BASE=http://host.docker.internal:$MOCK_PORT/api/json/v3" -e SKIP_CERT_WAIT=1 -e REPO_URL=/src -e REPO_BRANCH=main)
 
 echo "== 1. kreator: złe klucze, zajęty port 8443, domyślne wartości =="
 # odpowiedzi: domena, subdomena, złe klucze, dobre klucze, port zajęty 8443 -> domyślny, login, hasło, potwierdzenie
-printf '\n\nbadkey\nbadsecret\npk1_test\nsk1_test\n8443\n\n\n\n\n' \
+feed "Domena główna" /tmp/million-t1.log '' '' badkey badsecret pk1_test sk1_test 8443 '' '' '' '' \
   | docker exec -i "${API_ENV[@]}" "$CT" script -qec 'bash /src/install.sh' /dev/null > /tmp/million-t1.log 2>&1
 RC=$?
 chk "instalator zakończył się kodem 0 (rc=$RC)" test "$RC" -eq 0
@@ -77,7 +82,8 @@ chk "po restarcie kontenera: /health" dx curl -fsS http://127.0.0.1:3000/health
 
 echo "== 5. ponowne uruchomienie (zachowuje ustawienia i hasło) =="
 BEFORE="$(dx cat /root/million-admin.txt)"
-printf '\n' | docker exec -i "${API_ENV[@]}" "$CT" script -qec 'bash /src/install.sh' /dev/null > /tmp/million-t2.log 2>&1
+: > /tmp/million-t2.log
+feed "Zainstalować" /tmp/million-t2.log '' | docker exec -i "${API_ENV[@]}" "$CT" script -qec 'bash /src/install.sh' /dev/null > /tmp/million-t2.log 2>&1
 chk "ponowny przebieg kończy się kodem 0" test $? -eq 0
 [ "$BEFORE" = "$(dx cat /root/million-admin.txt)" ] && ok "hasło organizatora bez zmian" || bad "hasło organizatora zmienione"
 chk "ten sam port 8444 po ponownym uruchomieniu" dx bash -c 'ss -H -ltnp "sport = :8444" | grep -q caddy-million'
