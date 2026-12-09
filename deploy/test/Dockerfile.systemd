@@ -1,0 +1,7 @@
+# Debian 13 (trixie) z systemd jako PID 1 – imituje kontener LXC do testu instalatora.
+FROM debian:trixie
+ENV container=docker
+RUN apt-get update && apt-get install -y --no-install-recommends systemd systemd-sysv dbus ca-certificates util-linux bsdutils \
+    && rm -rf /var/lib/apt/lists/*
+STOPSIGNAL SIGRTMIN+3
+CMD ["/sbin/init"]

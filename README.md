@@ -1,5 +1,14 @@
 # Droga do Miliona
 
+> **Instalacja na Proxmoxie jedną komendą** (kontener LXC, Debian 13, HTTPS przez Porkbun, automatyczna aktualizacja IP w DNS):
+> w kontenerze, jako root, po `apt update && apt install -y curl git`:
+> ```bash
+> bash <(curl -fsSL https://raw.githubusercontent.com/Rezurmas/milionerzy-kommand/main/install.sh)
+> ```
+> Kreator zapyta o domenę, klucze API Porkbun, port i hasło organizatora. Szczegóły: **[docs/INSTALACJA-PROXMOX.md](docs/INSTALACJA-PROXMOX.md)**.
+>
+> *Kod gry pochodzi z repozytorium [joakto-bot/milionerzy-game](https://github.com/joakto-bot/milionerzy-game) (historia commitów zachowana). Dodane tu: `install.sh`, `deploy/`, `docs/INSTALACJA-PROXMOX.md`.*
+
 Klasowy teleturniej z drabinką do miliona, kołami ratunkowymi i kwotami gwarantowanymi. Działa w przeglądarce: nie trzeba niczego instalować na telefonach ani tabletach.
 
 | Kto | Urządzenie | Adres |
